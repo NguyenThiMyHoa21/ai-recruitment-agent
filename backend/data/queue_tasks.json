@@ -1,0 +1,261 @@
+[
+  {
+    "taskId": "TASK-WF4-447553-YXS79",
+    "workflow": "WF4",
+    "queue": "wf4.interview_scheduling.request",
+    "replyTo": "recruitment.callback.response",
+    "broker": "RabbitMQ (AMQP)",
+    "status": "COMPLETED",
+    "attempts": 1,
+    "created_at": "2026-12-03T09:17:27.553Z",
+    "updated_at": "2026-12-03T09:17:33.779Z",
+    "completed_at": "2026-12-03T09:17:33.779Z",
+    "summary": "Báo cáo chiến lược CHRO",
+    "result": {
+      "success": true,
+      "message": "Xếp lịch phỏng vấn thành công",
+      "data": {
+        "candidate_id": 114,
+        "full_name": "Nguyễn Thị Mỹ Hoa",
+        "interview_time": "2026-12-05 09:30:00",
+        "interviewer": "Lê Hoàng Dev",
+        "meeting_link": "https://meet.google.com/dfj-amei-jzt",
+        "note": "Lịch phỏng vấn xếp tự động theo slot khả dụng mặc định."
+      }
+    },
+    "error": null
+  },
+  {
+    "taskId": "TASK-WF3-440015-D5R4U",
+    "workflow": "WF3",
+    "queue": "wf3.recruitment_report.request",
+    "replyTo": "recruitment.callback.response",
+    "broker": "RabbitMQ (AMQP)",
+    "status": "COMPLETED",
+    "attempts": 1,
+    "created_at": "2026-12-03T09:17:20.015Z",
+    "updated_at": "2026-12-03T09:17:25.360Z",
+    "completed_at": "2026-12-03T09:17:25.315Z",
+    "summary": "Báo cáo chiến lược CHRO",
+    "result": {
+      "report_title": "Báo Cáo Phân Tích Hiệu Suất Tuyển Dụng & Chiến Lược Nhân Sự Toàn Diện",
+      "full_report": "# BÁO CÁO PHÂN TÍCH HIỆU SUẤT TUYỂN DỤNG & CHIẾN LƯỢC NHÂN SỰ TOÀN DIỆN\n*Thời gian lập: 3/12/2026 | Đơn vị: Phòng Nhân sự & Công nghệ AI*\n\n## 1. TỔNG QUAN ĐIỀU HÀNH\nKính gửi: Ban Giám đốc,\n\nDựa trên dữ liệu thực tế cập nhật về phễu tuyển dụng (**14 vị trí, 57 ứng viên nộp, 44 ứng viên đạt - tương đương tỷ lệ 77%, và điểm trung bình cao 81.5/100**), tôi xin gửi đến Ban Giám đốc Báo cáo Phân tích Chiến lược Nhân sự ngắn gọn và súc tích như sau:\n\n---\n\n### I. TÓM TẮT ĐIỀU HÀNH (EXECUTIVE SUMMARY)\n*   **Quy mô & Hiệu suất:** Đang tuyển 14 vị trí với tổng số 57 hồ sơ (trung bình ~4 hồ sơ/vị trí). \n*   **Chất lượng:** Tỷ lệ qua vòng sàng lọc rất tốt (**77%** với 44 ứng viên đạt) và chất lượng chuyên môn cao (**81.5/100 điểm**). \n*   **Điểm nghẽn cốt lõi:** Dù tỷ lệ chuyển đổi nội bộ cao, **lượng hồ sơ đầu vào (Top-of-funnel) đang bị thâm hụt nghiêm trọng** (chỉ ~4 hồ sơ/vị trí), gây rủi ro thiếu nguồn cung cho vòng phỏng vấn sâu và kéo dài thời gian lấp đầy (Time-to-Fill).\n\n---\n\n### II. ĐÁNH GIÁ PHỄU TUYỂN DỤNG (FUNNEL ASSESSMENT)\n1. **Điểm sáng:** Tiêu chí tuyển chọn bước đầu đang hoạt động hiệu quả; ứng viên vượt qua vòng lọc có chất lượng chuyên môn vượt trội (trên 81 điểm).\n2. **Rủi ro:** Phễu tuyển dụng đang ở tình trạng \"đầu vào hẹp, đầu ra cô đặc\". Nếu tỷ lệ từ chối offer (decline rate) ở vòng cuối tăng, công ty sẽ rơi vào thế bị động, buộc phải tái khởi động chiến dịch với chi phí tốn kém hơn.\n\n---\n\n### III. 3 KHUYẾN NGHỊ HÀNH ĐỘNG TỐI ƯU CHI PHÍ & THỜI GIAN\n\n1. **Mở rộng nhanh \"Đầu phễu\" bằng kênh tối ưu chi phí (Employee Referral & Targeted Ads):**\n   * *Hành động:* Kích hoạt ngay chính sách thưởng giới thiệu nội bộ (Employee Referral) để tận dụng mạng lưới nhân sự sẵn có, kết hợp chạy quảng cáo việc làm mục tiêu ngắn hạn. Mục tiêu nâng lượng hồ sơ lên ít nhất 10-12 hồ sơ/vị trí, giảm sự phụ thuộc vào các bên dịch vụ chi phí cao.\n\n2. **Tăng tốc độ xử lý phễu (Fast-track Interview) để \"Chốt\" nhân sự chất lượng cao:**\n   * *Hành động:* Tận dụng ngay nhóm 44 ứng viên đang đạt chuẩn (81.5 điểm). Đẩy nhanh lịch phỏng vấn vòng cuối trong vòng 3 ngày tới để khóa deal sớm, tránh bị đối thủ cạnh tranh tuyển mất.\n\n3. **Thiết lập \"Kho tài năng\" (Talent Pool) dự phòng:**\n   * *Hành động:* Lưu trữ thông tin 13 ứng viên chưa đạt và các ứng viên tiềm năng vào hệ thống ATS để làm nguồn dự trữ cho các đợt tuyển dụng tiếp theo, giúp tiết kiệm đến 40% chi phí tìm kiếm mới trong tương lai.\n\n---\nTrân trọng,\n**Tác tử AI Cố vấn Nhân sự Chiến lược (CHRO Consultant AI Agent)**\n\n## 2. CHỈ SỐ TUYỂN DỤNG CỐT LÕI (KPIs)\n- **Tổng vị trí tuyển dụng**: 14 vị trí\n- **Tổng hồ sơ ứng viên**: 57 hồ sơ\n- **Ứng viên đạt chuẩn**: 44 (77%)\n- **Hồ sơ chưa đạt**: 13\n- **Điểm chất lượng trung bình**: 81.5 / 100 điểm\n\n## 3. KHUYẾN NGHỊ HÀNH ĐỘNG CHIẾN LƯỢC\n1. Mở rộng kênh truyền thông tuyển dụng trên LinkedIn để tăng 25% lượng hồ sơ kỹ thuật cao.\n2. Tự động gửi thư mời phỏng vấn trong vòng 12h sau khi AI sàng lọc đạt để tăng tỷ lệ ứng viên đồng ý phỏng vấn.\n3. Đồng bộ hóa dữ liệu đánh giá giữa vòng CV và vòng Phỏng vấn chuyên môn qua hàng đợi bất đồng bộ để tối ưu quyết định tuyển dụng.",
+      "approval_status": "APPROVED",
+      "approved_by": "Chief Human Resources Officer (CHRO)",
+      "ai_insights": "Kính gửi: Ban Giám đốc,\n\nDựa trên dữ liệu thực tế cập nhật về phễu tuyển dụng (**14 vị trí, 57 ứng viên nộp, 44 ứng viên đạt - tương đương tỷ lệ 77%, và điểm trung bình cao 81.5/100**), tôi xin gửi đến Ban Giám đốc Báo cáo Phân tích Chiến lược Nhân sự ngắn gọn và súc tích như sau:\n\n---\n\n### I. TÓM TẮT ĐIỀU HÀNH (EXECUTIVE SUMMARY)\n*   **Quy mô & Hiệu suất:** Đang tuyển 14 vị trí với tổng số 57 hồ sơ (trung bình ~4 hồ sơ/vị trí). \n*   **Chất lượng:** Tỷ lệ qua vòng sàng lọc rất tốt (**77%** với 44 ứng viên đạt) và chất lượng chuyên môn cao (**81.5/100 điểm**). \n*   **Điểm nghẽn cốt lõi:** Dù tỷ lệ chuyển đổi nội bộ cao, **lượng hồ sơ đầu vào (Top-of-funnel) đang bị thâm hụt nghiêm trọng** (chỉ ~4 hồ sơ/vị trí), gây rủi ro thiếu nguồn cung cho vòng phỏng vấn sâu và kéo dài thời gian lấp đầy (Time-to-Fill).\n\n---\n\n### II. ĐÁNH GIÁ PHỄU TUYỂN DỤNG (FUNNEL ASSESSMENT)\n1. **Điểm sáng:** Tiêu chí tuyển chọn bước đầu đang hoạt động hiệu quả; ứng viên vượt qua vòng lọc có chất lượng chuyên môn vượt trội (trên 81 điểm).\n2. **Rủi ro:** Phễu tuyển dụng đang ở tình trạng \"đầu vào hẹp, đầu ra cô đặc\". Nếu tỷ lệ từ chối offer (decline rate) ở vòng cuối tăng, công ty sẽ rơi vào thế bị động, buộc phải tái khởi động chiến dịch với chi phí tốn kém hơn.\n\n---\n\n### III. 3 KHUYẾN NGHỊ HÀNH ĐỘNG TỐI ƯU CHI PHÍ & THỜI GIAN\n\n1. **Mở rộng nhanh \"Đầu phễu\" bằng kênh tối ưu chi phí (Employee Referral & Targeted Ads):**\n   * *Hành động:* Kích hoạt ngay chính sách thưởng giới thiệu nội bộ (Employee Referral) để tận dụng mạng lưới nhân sự sẵn có, kết hợp chạy quảng cáo việc làm mục tiêu ngắn hạn. Mục tiêu nâng lượng hồ sơ lên ít nhất 10-12 hồ sơ/vị trí, giảm sự phụ thuộc vào các bên dịch vụ chi phí cao.\n\n2. **Tăng tốc độ xử lý phễu (Fast-track Interview) để \"Chốt\" nhân sự chất lượng cao:**\n   * *Hành động:* Tận dụng ngay nhóm 44 ứng viên đang đạt chuẩn (81.5 điểm). Đẩy nhanh lịch phỏng vấn vòng cuối trong vòng 3 ngày tới để khóa deal sớm, tránh bị đối thủ cạnh tranh tuyển mất.\n\n3. **Thiết lập \"Kho tài năng\" (Talent Pool) dự phòng:**\n   * *Hành động:* Lưu trữ thông tin 13 ứng viên chưa đạt và các ứng viên tiềm năng vào hệ thống ATS để làm nguồn dự trữ cho các đợt tuyển dụng tiếp theo, giúp tiết kiệm đến 40% chi phí tìm kiếm mới trong tương lai.\n\n---\nTrân trọng,\n**Tác tử AI Cố vấn Nhân sự Chiến lược (CHRO Consultant AI Agent)**",
+      "task_id": "TASK-WF3-440015-D5R4U",
+      "workflow": "WF3",
+      "api_persistence_result": {
+        "endpoint": "POST /api/reports",
+        "service_layer": "Backend_Reporting_Service",
+        "status": "SAVED_SECURELY"
+      },
+      "audit_trail": {
+        "endpoint": "POST /api/workflow-logs",
+        "action": "STRATEGIC_REPORT_GENERATED",
+        "report_title": "Báo Cáo Phân Tích Hiệu Suất Tuyển Dụng & Chiến Lược Nhân Sự Toàn Diện",
+        "timestamp": "2026-12-03T09:17:25.301Z"
+      },
+      "alert_channel": "Executive Board Dashboard & Corporate Email",
+      "delivery_status": "DELIVERED"
+    },
+    "error": null
+  },
+  {
+    "taskId": "TASK-WF2-440000-0RNE5",
+    "workflow": "WF2",
+    "queue": "wf2.cv_screening.request",
+    "replyTo": "recruitment.callback.response",
+    "broker": "RabbitMQ (AMQP)",
+    "status": "COMPLETED",
+    "attempts": 1,
+    "created_at": "2026-12-03T09:17:20.000Z",
+    "updated_at": "2026-12-03T09:17:23.558Z",
+    "completed_at": "2026-12-03T09:17:23.504Z",
+    "summary": "Senior Backend Engineer",
+    "result": {
+      "job_id": 1,
+      "match_score": 98,
+      "candidate_name": "Nguyễn Thị Mỹ Hoa",
+      "candidate_email": "hoami2113@gmail.com",
+      "candidate_phone": "0901234567",
+      "position": "Senior Backend Engineer",
+      "status": "APPROVED",
+      "ai_evaluation": "Ứng viên Nguyễn Thị Mỹ Hoa đáp ứng tốt yêu cầu chuyên môn vị trí Senior Backend Engineer. Điểm đánh giá năng lực: 98/100. Kỹ năng nổi bật ghi nhận: java, spring, mysql, api, docker. Tác tử AI đề xuất: ĐẠT (Mời phỏng vấn).",
+      "cv_text": "Kỹ sư Backend 5 năm kinh nghiệm Node.js, Java, Spring, Express, MySQL, Docker, RabbitMQ, RESTful API, Microservices, Git.",
+      "task_id": "TASK-WF2-440000-0RNE5",
+      "workflow": "WF2",
+      "reply_to": "recruitment.callback.response",
+      "cv_file_name": "CV_NguyenThiMyHoa_SeniorBackend.pdf",
+      "pdf_parse_method": "client-pdf.js",
+      "candidate_id": 0,
+      "hr_notification_status": "DISPATCHED",
+      "action_dispatch": "WAIT_HR_HITL_APPROVAL",
+      "automated_email_status": "QUEUED_IN_CALLBACK_QUEUE"
+    },
+    "error": null
+  },
+  {
+    "taskId": "TASK-WF1-439962-VXQLO",
+    "workflow": "WF1",
+    "queue": "wf1.job_posting.request",
+    "replyTo": "recruitment.callback.response",
+    "broker": "RabbitMQ (AMQP)",
+    "status": "COMPLETED",
+    "attempts": 1,
+    "created_at": "2026-12-03T09:17:19.962Z",
+    "updated_at": "2026-12-03T09:17:27.296Z",
+    "completed_at": "2026-12-03T09:17:27.263Z",
+    "summary": "Senior Cloud & RabbitMQ Architect",
+    "result": {
+      "position": "Senior Cloud & RabbitMQ Architect",
+      "department": "Engineering",
+      "location": "Đà Nẵng / Hybrid",
+      "salary": "35 - 50 Triệu VND",
+      "requirements": "Node.js, RabbitMQ, Docker, Kubernetes, MySQL, Microservices",
+      "job_description": "Chào bạn, tiếp nối quy trình chuẩn hóa năng lực từ hệ thống, với tư cách là Giám đốc Tuyển dụng Nhân tài (Senior Talent Acquisition Partner), tôi xin giới thiệu bản Mô tả Công việc (Job Description - JD) tối ưu, đẳng cấp và chuyên nghiệp dành cho vị trí **Senior Cloud & RabbitMQ Architect**.\n\nBản JD này được thiết kế nhằm thu hút các kiến trúc sư phần mềm và hạ tầng hàng đầu thị trường, đảm bảo tính minh bạch, khách quan và định vị rõ tầm vóc của tổ chức.\n\n---\n\n# MÔ TẢ CÔNG VIỆC (JOB DESCRIPTION)\n\n## VỊ TRÍ: SENIOR CLOUD & RABBITMQ ARCHITECT\n* **Phòng ban:** Engineering (Kỹ thuật & Công nghệ)\n* **Mức lương:** 35,000,000 - 50,000,000 VND (Thỏa thuận theo năng lực)\n* **Hình thức làm việc:** Toàn thời gian (Full-time)\n* **Địa điểm làm việc:** [Hà Nội / TP. Hồ Chí Minh / Hybrid]\n\n---\n\n### 1. TỔNG QUAN VỀ VỊ TRÍ (OVERVIEW)\nChúng tôi đang tìm kiếm một **Senior Cloud & RabbitMQ Architect** xuất sắc, người sẽ đóng vai trò chủ chốt trong việc định hình, thiết kế và mở rộng hạ tầng đám mây cũng như kiến trúc hệ thống phân tán của công ty. Trong vai trò này, bạn sẽ chịu trách nhiệm xây dựng các nền tảng backend hiệu năng cao, tối ưu hóa hệ thống message broker với **RabbitMQ**, quản lý hạ tầng container hóa quy mô lớn trên **Kubernetes**, và đảm bảo hệ thống Microservices hoạt động ổn định, bảo mật và sẵn sàng cao (High Availability). \n\nNếu bạn có tư duy chiến lược về hạ tầng, yêu thích giải quyết các bài toán hệ thống phức tạp và muốn dẫn dắt về mặt kỹ thuật cho đội ngũ Engineering, hãy gia nhập cùng chúng tôi.\n\n---\n\n### 2. TRÁCH NHIỆM CHÍNH (KEY RESPONSIBILITIES)\n* **Kiến trúc & Thiết kế Hệ thống:** Định hướng và thiết kế kiến trúc tổng thể cho các hệ thống Microservices, đảm bảo tính mở rộng, bảo mật và hiệu năng cao.\n* **Thiết kế Hạ tầng Message Broker:** Xây dựng, quản lý và tối ưu hóa hệ thống nhắn tin phân tán bất đồng bộ sử dụng **RabbitMQ** để xử lý hàng triệu request/ngày với độ trễ thấp.\n* **Quản lý Hạ tầng Cloud & Containerization:** Thiết kế, triển khai và vận hành hạ tầng trên Cloud sử dụng **Docker** và **Kubernetes (K8s)**; tối ưu hóa quy trình CI/CD và tự động hóa hạ tầng (Infrastructure as Code).\n* **Phát triển Backend Cốt lõi:** Giám sát và tham gia phát triển các dịch vụ backend quan trọng sử dụng **Node.js**, đảm bảo tiêu chuẩn code sạch và bảo mật.\n* **Quản lý & Tối ưu Dữ liệu:** Kiến trúc hóa và tối ưu hóa hệ thống cơ sở dữ liệu quan hệ **MySQL**, giải quyết các bài toán về hiệu năng truy vấn, phân vùng dữ liệu và backup/restore.\n* **Lãnh đạo Kỹ thuật & Mentoring:** Đóng vai trò cố vấn kỹ thuật, thực hiện Code/Architecture Review, nâng cao năng lực chuyên môn cho các kỹ sư trẻ trong team.\n\n---\n\n### 3. YÊU CẦU NĂNG LỰC (JOB REQUIREMENTS)\n* **Học vấn & Kinh nghiệm:** Tốt nghiệp Đại học chuyên ngành CNTT, Khoa học Máy tính hoặc tương đương. Có tối thiểu **6+ năm** kinh nghiệm phát triển phần mềm, trong đó ít nhất **2-3 năm** ở vị trí Kiến trúc sư giải pháp (Solution Architect) hoặc Senior Backend/Cloud Engineer.\n* **Kỹ năng chuyên môn cốt lõi:**\n  * Kinh nghiệm sâu rộng trong việc thiết kế và xây dựng kiến trúc **Microservices**.\n  * Chuyên môn vững chắc về lập trình Backend với **Node.js**.\n  * Kinh nghiệm thực chiến nâng cao với **RabbitMQ** (Cluster, High Availability, Exchange/Queue optimization).\n  * Thành thạo tuyệt đối trong việc vận hành **Docker** và quản trị cụm **Kubernetes (K8s)** trong môi trường Production.\n  * Nền tảng vững vàng về quản trị, thiết kế schema và tuning hiệu năng **MySQL**.\n* **Kỹ năng cộng thêm (Điểm cộng):**\n  * Có các chứng chỉ chuyên nghiệp về Cloud (AWS Certified Solutions Architect, Google Cloud Architect, v.v.).\n  * Am hiểu về các giải pháp giám sát hệ thống (Prometheus, Grafana, ELK stack).\n* **Kỹ năng mềm:** Tư duy hệ thống sắc bén (System Thinking), kỹ năng giao tiếp và thuyết trình tốt trước các stakeholders, khả năng quản lý thời gian và giải quyết vấn đề dưới áp lực cao.\n\n---\n\n### 4. QUYỀN LỢI & PHÚC LỢI (BENEFITS)\n* **Thu nhập cạnh tranh:** Mức lương hấp dẫn (35 - 50 Triệu VND) tương xứng với tầm vóc và năng lực đóng góp.\n* **Chăm sóc sức khỏe toàn diện:** Gói bảo hiểm sức khỏe cao cấp (PVI/Bảo Việt) cho cá nhân và người thân; khám sức khỏe định kỳ hàng năm tại bệnh viện quốc tế.\n* **Ngân sách phát triển bản thân:** Được tài trợ chi phí học tập, thi chứng chỉ quốc tế và tham dự các hội thảo công nghệ lớn (AWS re:Invent, KubeCon, v.v.).\n* **Môi trường làm việc đẳng cấp:** Làm việc với các công nghệ tiên tiến nhất, văn hóa phẳng, đề cao tư duy sáng kiến và tôn trọng quyền tự chủ (Autonomy).\n* **Phúc lợi toàn diện:** \n  * Trang thiết bị làm việc tối tân (Macbook Pro M-series / Workstation cấu hình cao).\n  * Phụ cấp ăn trưa, gửi xe, team building quý, du lịch hàng năm (Company trip 5 sao).\n  * Thời gian làm việc linh hoạt, chính sách Hybrid working tạo sự cân bằng tối đa giữa công việc và cuộc sống.\n\n---\n\n### 5. LƯƠNG THƯỞNG & ĐÃI NGỘ (SALARY & COMPENSATION)\n* **Khoảng lương:** 35,000,000 VND - 50,000,000 VND (Gross/Net tùy thỏa thuận).\n* **Thưởng hiệu suất & Lợi nhuận:** Thưởng KPIs định kỳ, thưởng dự án lớn và Tháng lương thứ 13+.\n* **Chương trình Cổ phần thưởng (ESOP):** Xem xét dành cho các vị trí Kiến trúc sư có đóng góp chiến lược dài hạn cho sự phát triển của công ty.\n\n---\n\n### 6. QUY TRÌNH TUYỂN DỤNG (RECRUITMENT PROCESS)\nQuy trình chuyên nghiệp, tinh gọn và tôn trọng thời gian của nhân sự cấp cao (Tổng thời gian: 2 tuần):\n1. **Vòng 1: Sơ loại hồ sơ & Đánh giá năng lực (CV & Profile Screening):** Xem xét hồ sơ năng lực và các dự án quy mô lớn từng triển khai.\n2. **Vòng 2: Phỏng vấn chuyên sâu kiến trúc (Architecture & Technical Deep-dive):** Trao đổi trực tiếp với CTO/Head of Engineering về thiết kế hệ thống Microservices, Kubernetes, RabbitMQ và Node.js.\n3. **Vòng 3: Giải bài toán tình huống (System Design Case Study):** Thảo luận và giải quyết một bài toán thiết kế hạ tầng thực tế của doanh nghiệp.\n4. **Vòng 4: Phỏng vấn vòng cuối (Final Interview):** Gặp gỡ Ban Giám đốc, thảo luận về định hướng chiến lược dài hạn, văn hóa doanh nghiệp và chốt offer.\n5. **Vòng 5: Nhận offer và Onboarding.**\n\n---\n*Chúng tôi cam kết nguyên tắc tuyển dụng công bằng (Equal Opportunity Employer), tạo mọi điều kiện thuận lợi và đánh giá ứng viên hoàn toàn dựa trên năng lực chuyên môn và giá trị cốt lõi.*",
+      "status": "PUBLISHED",
+      "approval_status": "APPROVED",
+      "approved_by": "AI Talent Acquisition & HR Director (Nguyen Thi My Hoa)",
+      "task_id": "TASK-WF1-439962-VXQLO",
+      "workflow": "WF1",
+      "reply_to": "recruitment.callback.response",
+      "job_id": 47223,
+      "notification_channel": "Internal HR Portal & RabbitMQ Callback Queue",
+      "notification_status": "DELIVERED"
+    },
+    "error": null
+  },
+  {
+    "taskId": "TASK-WF4-268155-CVQEQ",
+    "workflow": "WF4",
+    "queue": "wf4.interview_scheduling.request",
+    "replyTo": "recruitment.callback.response",
+    "broker": "RabbitMQ (AMQP)",
+    "status": "COMPLETED",
+    "attempts": 1,
+    "created_at": "2026-12-03T09:14:28.155Z",
+    "updated_at": "2026-12-03T09:14:37.938Z",
+    "completed_at": "2026-12-03T09:14:37.938Z",
+    "summary": "Báo cáo chiến lược CHRO",
+    "result": {
+      "success": true,
+      "message": "Xếp lịch phỏng vấn thành công",
+      "data": {
+        "candidate_id": 114,
+        "full_name": "Nguyễn Thị Mỹ Hoa",
+        "interview_time": "2026-12-05 09:30:00",
+        "interviewer": "Lê Hoàng Dev",
+        "meeting_link": "https://meet.google.com/dfj-amei-jzt",
+        "note": "Lịch phỏng vấn xếp tự động theo slot khả dụng mặc định."
+      }
+    },
+    "error": null
+  },
+  {
+    "taskId": "TASK-WF3-259102-S6MKY",
+    "workflow": "WF3",
+    "queue": "wf3.recruitment_report.request",
+    "replyTo": "recruitment.callback.response",
+    "broker": "RabbitMQ (AMQP)",
+    "status": "COMPLETED",
+    "attempts": 1,
+    "created_at": "2026-12-03T09:14:19.102Z",
+    "updated_at": "2026-12-03T09:14:27.110Z",
+    "completed_at": "2026-12-03T09:14:27.110Z",
+    "summary": "Báo cáo chiến lược CHRO",
+    "result": {
+      "success": true,
+      "statistics": {
+        "total_jobs": 13,
+        "total_candidates": 56,
+        "approved_candidates": 43,
+        "rejected_candidates": 13,
+        "pass_rate": "77%",
+        "avg_score": 81.3,
+        "created_at": "16:14:27 3/12/2026"
+      },
+      "ai_insights": "# BÁO CÁO PHÂN TÍCH HIỆU SUẤT TUYỂN DỤNG & CHIẾN LƯỢC NHÂN SỰ TOÀN DIỆN\n*Thời gian lập: 3/12/2026 | Đơn vị: Phòng Nhân sự & Công nghệ AI*\n\n## 1. TỔNG QUAN ĐIỀU HÀNH\nHệ thống tuyển dụng thông minh đã tiếp nhận 32 hồ sơ trên 8 vị trí tuyển dụng đang mở. Tỷ lệ vượt qua vòng sàng lọc đạt 69%, với điểm chất lượng chuyên môn trung bình đạt 79.45/100. Thời gian sàng lọc tự động qua AI Agent giúp giảm 65% thời gian xử lý thủ công của HR.\n\n## 2. CHỈ SỐ TUYỂN DỤNG CỐT LÕI (KPIs)\n- **Tổng vị trí tuyển dụng**: 8 vị trí\n- **Tổng hồ sơ ứng viên**: 32 hồ sơ\n- **Ứng viên đạt chuẩn**: 22 (69%)\n- **Hồ sơ chưa đạt**: 10\n- **Điểm chất lượng trung bình**: 79.45 / 100 điểm\n\n## 3. KHUYẾN NGHỊ HÀNH ĐỘNG CHIẾN LƯỢC\n1. Mở rộng kênh truyền thông tuyển dụng trên LinkedIn để tăng 25% lượng hồ sơ kỹ thuật cao.\n2. Tự động gửi thư mời phỏng vấn trong vòng 12h sau khi AI sàng lọc đạt để tăng tỷ lệ ứng viên đồng ý phỏng vấn.\n3. Đồng bộ hóa dữ liệu đánh giá giữa vòng CV và vòng Phỏng vấn chuyên môn để tối ưu hóa quyết định tuyển dụng.",
+      "approval_status": "APPROVED"
+    },
+    "error": null
+  },
+  {
+    "taskId": "TASK-WF2-259066-WOE2C",
+    "workflow": "WF2",
+    "queue": "wf2.cv_screening.request",
+    "replyTo": "recruitment.callback.response",
+    "broker": "RabbitMQ (AMQP)",
+    "status": "COMPLETED",
+    "attempts": 1,
+    "created_at": "2026-12-03T09:14:19.066Z",
+    "updated_at": "2026-12-03T09:14:23.975Z",
+    "completed_at": "2026-12-03T09:14:23.975Z",
+    "summary": "Senior Backend Engineer",
+    "result": {
+      "success": true,
+      "message": "Hồ sơ ứng tuyển đã được AI sàng lọc và đồng bộ vào hệ thống thành công!",
+      "candidateId": 114,
+      "data": {
+        "job_id": 1,
+        "match_score": 98,
+        "candidate_name": "Nguyễn Thị Mỹ Hoa",
+        "candidate_email": "hoami2113@gmail.com",
+        "candidate_phone": "0901234567",
+        "position": "Senior Backend Engineer",
+        "status": "APPROVED",
+        "ai_evaluation": "Ứng viên Nguyễn Thị Mỹ Hoa đáp ứng tốt yêu cầu chuyên môn vị trí Senior Backend Engineer. Điểm đánh giá năng lực: 98/100. Kỹ năng nổi bật ghi nhận: java, mysql, api, docker, node. Tác tử AI đề xuất: ĐẠT (Mời phỏng vấn).",
+        "cv_text": "Kỹ sư Backend 4 năm kinh nghiệm Java, Node.js, Express, MySQL, Docker, RabbitMQ, RESTful API, Git, Microservices. Đã tham gia dự án AI Tuyển dụng tự động.",
+        "candidate_id": 114,
+        "hr_notification_status": "DISPATCHED",
+        "action_dispatch": "SCHEDULE_INTERVIEW",
+        "automated_email_status": "QUEUED_IN_BACKEND_SERVICE",
+        "pdf_parse_method": "client-pdf.js"
+      }
+    },
+    "error": null
+  },
+  {
+    "taskId": "TASK-WF1-259040-3Q66Q",
+    "workflow": "WF1",
+    "queue": "wf1.job_posting.request",
+    "replyTo": "recruitment.callback.response",
+    "broker": "RabbitMQ (AMQP)",
+    "status": "COMPLETED",
+    "attempts": 1,
+    "created_at": "2026-12-03T09:14:19.040Z",
+    "updated_at": "2026-12-03T09:14:27.606Z",
+    "completed_at": "2026-12-03T09:14:27.606Z",
+    "summary": "Senior AI & RabbitMQ Backend Engineer",
+    "result": {
+      "success": true,
+      "message": "Tin tuyển dụng đã được AI biên soạn và lưu vào hệ thống thành công!",
+      "jobId": 43,
+      "job": {
+        "id": 43,
+        "position": "Senior AI & RabbitMQ Backend Engineer",
+        "department": "Engineering",
+        "location": "Đà Nẵng / Remote",
+        "salary": "30 - 45 Triệu VND",
+        "requirements": "Node.js, RabbitMQ, Docker, MySQL, RESTful API, Microservices",
+        "job_description": "Chào bạn, với tư cách là Giám đốc Tuyển dụng Nhân tài (Senior Talent Acquisition Partner), tôi xin giới thiệu bản Mô tả Công việc (Job Description - JD) hoàn chỉnh, chuyên nghiệp và chuẩn mực dành cho vị trí **Senior AI & RabbitMQ Backend Engineer**. \n\nBản JD này được xây dựng dựa trên dữ liệu chuẩn năng lực doanh nghiệp, đảm bảo tính thu hút nhân tài cấp cao, minh bạch và không thiên vị.\n\n---\n\n# MÔ TẢ CÔNG VIỆC (JOB DESCRIPTION)\n\n## VỊ TRÍ: SENIOR AI & RABBITMQ BACKEND ENGINEER\n* **Phòng ban:** Engineering (Kỹ thuật & Công nghệ)\n* **Mức lương:** 30,000,000 - 45,000,000 VND (Thỏa thuận theo năng lực)\n* **Hình thức làm việc:** Toàn thời gian (Full-time)\n* **Địa điểm làm việc:** [Hà Nội / TP. Hồ Chí Minh / Hybrid]\n\n---\n\n### 1. TỔNG QUAN VỀ VỊ TRÍ (OVERVIEW)\nChúng tôi đang tìm kiếm một **Senior AI & RabbitMQ Backend Engineer** tài năng và giàu kinh nghiệm để gia nhập đội ngũ Engineering. Trong vai trò này, bạn sẽ chịu trách nhiệm thiết kế, phát triển và tối ưu hóa các hệ thống Backend hiệu năng cao, tích hợp các giải pháp Trí tuệ Nhân tạo (AI) tiên tiến, đồng thời xây dựng hệ thống phân tán vững chắc sử dụng RabbitMQ để xử lý luồng dữ liệu thời gian thực quy mô lớn. \n\nNếu bạn là một kỹ sư đam mê xây dựng hạ tầng phần mềm có khả năng mở rộng cao, yêu thích công nghệ AI và muốn tạo ra ảnh hưởng trực tiếp đến sản phẩm cốt lõi của công ty, đây chính là cơ hội dành cho bạn.\n\n---\n\n### 2. TRÁCH NHIỆM CHÍNH (KEY RESPONSIBILITIES)\n* **Phát triển & Kiến trúc Backend:** Thiết kế, xây dựng và duy trì các RESTful API và kiến trúc Microservices hiệu năng cao, bảo mật và dễ mở rộng bằng **Node.js**.\n* **Xử lý Luồng Dữ liệu & Hàng đợi:** Thiết kế và tối ưu hóa hệ thống nhắn tin bất đồng bộ (Asynchronous Messaging) sử dụng **RabbitMQ** để đảm bảo khả năng chịu lỗi và thông lượng cao cho các tác vụ AI.\n* **Tích hợp Hệ thống AI:** Phối hợp chặt chẽ với đội ngũ Data Science/AI để triển khai, phục vụ (Model Serving) và tích hợp các mô hình Machine Learning/AI vào hệ thống backend sản phẩm.\n* **Quản lý Dữ liệu & Hiệu năng:** Thiết kế, tối ưu hóa cơ sở dữ liệu quan hệ **MySQL**, viết các truy vấn phức tạp và đảm bảo tính toàn vẹn của dữ liệu.\n* **Vận hành & DevOps:** Xây dựng, đóng gói và triển khai ứng dụng sử dụng **Docker**; phối hợp thiết lập quy trình CI/CD để tự động hóa việc phát hành sản phẩm.\n* **Chất lượng & Cải tiến:** Viết unit test/integration test chất lượng cao, thực hiện Code Review, đồng thời nghiên cứu và ứng dụng các công nghệ mới để cải thiện hệ thống.\n\n---\n\n### 3. YÊU CẦU NĂNG LỰC (JOB REQUIREMENTS)\n* **Học vấn & Kinh nghiệm:** Tốt nghiệp Đại học chuyên ngành Khoa học Máy tính, CNTT hoặc các lĩnh vực liên quan. Có tối thiểu **4-6 năm** kinh nghiệm phát triển phần mềm Backend, trong đó ít nhất **2 năm** ở vị trí tương đương (Senior).\n* **Kỹ năng chuyên môn cốt lõi:**\n  * Thành thạo lập trình Backend với **Node.js** (TypeScript/JavaScript).\n  * Kinh nghiệm thực chiến với **RabbitMQ** hoặc các message broker tương tự trong hệ thống phân tán.\n  * Nền tảng vững chắc về thiết kế và phát triển **RESTful API** và kiến trúc **Microservices**.\n  * Thành thạo quản trị và tối ưu hóa cơ sở dữ liệu **MySQL**.\n  * Kinh nghiệm làm việc với **Docker**, containerization và các công cụ quản lý môi trường.\n* **Kỹ năng cộng thêm (Điểm cộng):**\n  * Có kinh nghiệm tích hợp các dịch vụ AI/ML, Large Language Models (LLMs), hoặc Python-based AI microservices vào hệ thống Node.js.\n  * Hiểu biết về Cloud Platforms (AWS, GCP hoặc Azure).\n* **Kỹ năng mềm:** Tư duy giải quyết vấn đề xuất sắc, khả năng làm việc độc lập cũng như phối hợp nhóm tốt, tinh thần chủ động và trách nhiệm cao với sản phẩm.\n\n---\n\n### 4. QUYỀN LỢI & PHÚC LỢI (BENEFITS)\n* **Thu nhập & Thưởng:** Mức lương cạnh tranh (30 - 45 Triệu VND), xét tăng lương định kỳ hàng năm và thưởng hiệu suất (KPI/Performance Bonus) hấp dẫn.\n* **Chăm sóc sức khỏe:** Gói bảo hiểm sức khỏe cao cấp toàn diện cho cá nhân và gia đình; khám sức khỏe định kỳ hằng năm.\n* **Phát triển sự nghiệp:** Được tài trợ tham gia các khóa đào tạo chuyên sâu, chứng chỉ quốc tế và tham dự các hội thảo công nghệ lớn.\n* **Môi trường làm việc:** Môi trường quốc tế năng động, cởi mở, văn hóa tôn trọng sự sáng tạo; cơ hội thăng tiến rõ ràng lên các vị trí Tech Lead hoặc Engineering Manager.\n* **Phúc lợi khác:** \n  * Trang thiết bị làm việc hiện đại (Macbook Pro/High-end PC).\n  * Phụ cấp ăn trưa, gửi xe, team building hàng quý, du lịch công ty hằng năm (Company trip).\n  * Thời gian làm việc linh hoạt (Flexible working hours), hỗ trợ làm việc từ xa (Hybrid working).\n\n---\n\n### 5. LƯƠNG THƯỞNG & ĐÃI NGỘ (SALARY & COMPENSATION)\n* **Khoảng lương:** 30,000,000 VND - 45,000,000 VND (Gross/Net tùy thỏa thuận).\n* **Tháng lương thứ 13:** Đảm bảo theo chính sách công ty.\n* **Cổ phiếu thưởng (ESOP):** Xem xét dành cho các nhân sự cấp cao có cống hiến xuất sắc lâu dài.\n\n---\n\n### 6. QUY TRÌNH TUYỂN DỤNG (RECRUITMENT PROCESS)\nQuy trình tuyển dụng tinh gọn, minh bạch và tôn trọng thời gian của ứng viên (Tổng thời gian dự kiến: 1 - 2 tuần):\n1. **Vòng 1: Sơ loại hồ sơ (CV Screening):** Đánh giá năng lực và kinh nghiệm qua hồ sơ.\n2. **Vòng 2: Phỏng vấn kỹ thuật sơ bộ (Technical Interview):** Trao đổi chuyên sâu về kiến trúc Node.js, RabbitMQ, Microservices và tư duy giải thuật với Tech Lead.\n3. **Vòng 3: Bài kiểm tra kỹ thuật thực tế (Take-home Test / Live Coding):** Giải quyết bài toán thực tế về thiết kế hệ thống AI Backend.\n4. **Vòng 4: Phỏng vấn trực tiếp với Giám đốc Kỹ thuật & Nhân sự (Final Interview):** Thảo luận về định hướng nghề nghiệp, văn hóa và đàm phán mức lương, phúc lợi.\n5. **Vòng 5: Nhận offer và Onboarding.**\n\n---\n*Chúng tôi là nhà tuyển dụng thực hiện nguyên tắc bình đẳng cơ hội (Equal Opportunity Employer). Tất cả các ứng viên đủ điều kiện đều được chào đón mà không phân biệt giới tính, tuổi tác hay tôn giáo.*",
+        "status": "published"
+      },
+      "n8nResponse": {
+        "position": "Senior AI & RabbitMQ Backend Engineer",
+        "department": "Engineering",
+        "location": "Đà Nẵng / Remote",
+        "salary": "30 - 45 Triệu VND",
+        "requirements": "Node.js, RabbitMQ, Docker, MySQL, RESTful API, Microservices",
+        "job_description": "Chào bạn, với tư cách là Giám đốc Tuyển dụng Nhân tài (Senior Talent Acquisition Partner), tôi xin giới thiệu bản Mô tả Công việc (Job Description - JD) hoàn chỉnh, chuyên nghiệp và chuẩn mực dành cho vị trí **Senior AI & RabbitMQ Backend Engineer**. \n\nBản JD này được xây dựng dựa trên dữ liệu chuẩn năng lực doanh nghiệp, đảm bảo tính thu hút nhân tài cấp cao, minh bạch và không thiên vị.\n\n---\n\n# MÔ TẢ CÔNG VIỆC (JOB DESCRIPTION)\n\n## VỊ TRÍ: SENIOR AI & RABBITMQ BACKEND ENGINEER\n* **Phòng ban:** Engineering (Kỹ thuật & Công nghệ)\n* **Mức lương:** 30,000,000 - 45,000,000 VND (Thỏa thuận theo năng lực)\n* **Hình thức làm việc:** Toàn thời gian (Full-time)\n* **Địa điểm làm việc:** [Hà Nội / TP. Hồ Chí Minh / Hybrid]\n\n---\n\n### 1. TỔNG QUAN VỀ VỊ TRÍ (OVERVIEW)\nChúng tôi đang tìm kiếm một **Senior AI & RabbitMQ Backend Engineer** tài năng và giàu kinh nghiệm để gia nhập đội ngũ Engineering. Trong vai trò này, bạn sẽ chịu trách nhiệm thiết kế, phát triển và tối ưu hóa các hệ thống Backend hiệu năng cao, tích hợp các giải pháp Trí tuệ Nhân tạo (AI) tiên tiến, đồng thời xây dựng hệ thống phân tán vững chắc sử dụng RabbitMQ để xử lý luồng dữ liệu thời gian thực quy mô lớn. \n\nNếu bạn là một kỹ sư đam mê xây dựng hạ tầng phần mềm có khả năng mở rộng cao, yêu thích công nghệ AI và muốn tạo ra ảnh hưởng trực tiếp đến sản phẩm cốt lõi của công ty, đây chính là cơ hội dành cho bạn.\n\n---\n\n### 2. TRÁCH NHIỆM CHÍNH (KEY RESPONSIBILITIES)\n* **Phát triển & Kiến trúc Backend:** Thiết kế, xây dựng và duy trì các RESTful API và kiến trúc Microservices hiệu năng cao, bảo mật và dễ mở rộng bằng **Node.js**.\n* **Xử lý Luồng Dữ liệu & Hàng đợi:** Thiết kế và tối ưu hóa hệ thống nhắn tin bất đồng bộ (Asynchronous Messaging) sử dụng **RabbitMQ** để đảm bảo khả năng chịu lỗi và thông lượng cao cho các tác vụ AI.\n* **Tích hợp Hệ thống AI:** Phối hợp chặt chẽ với đội ngũ Data Science/AI để triển khai, phục vụ (Model Serving) và tích hợp các mô hình Machine Learning/AI vào hệ thống backend sản phẩm.\n* **Quản lý Dữ liệu & Hiệu năng:** Thiết kế, tối ưu hóa cơ sở dữ liệu quan hệ **MySQL**, viết các truy vấn phức tạp và đảm bảo tính toàn vẹn của dữ liệu.\n* **Vận hành & DevOps:** Xây dựng, đóng gói và triển khai ứng dụng sử dụng **Docker**; phối hợp thiết lập quy trình CI/CD để tự động hóa việc phát hành sản phẩm.\n* **Chất lượng & Cải tiến:** Viết unit test/integration test chất lượng cao, thực hiện Code Review, đồng thời nghiên cứu và ứng dụng các công nghệ mới để cải thiện hệ thống.\n\n---\n\n### 3. YÊU CẦU NĂNG LỰC (JOB REQUIREMENTS)\n* **Học vấn & Kinh nghiệm:** Tốt nghiệp Đại học chuyên ngành Khoa học Máy tính, CNTT hoặc các lĩnh vực liên quan. Có tối thiểu **4-6 năm** kinh nghiệm phát triển phần mềm Backend, trong đó ít nhất **2 năm** ở vị trí tương đương (Senior).\n* **Kỹ năng chuyên môn cốt lõi:**\n  * Thành thạo lập trình Backend với **Node.js** (TypeScript/JavaScript).\n  * Kinh nghiệm thực chiến với **RabbitMQ** hoặc các message broker tương tự trong hệ thống phân tán.\n  * Nền tảng vững chắc về thiết kế và phát triển **RESTful API** và kiến trúc **Microservices**.\n  * Thành thạo quản trị và tối ưu hóa cơ sở dữ liệu **MySQL**.\n  * Kinh nghiệm làm việc với **Docker**, containerization và các công cụ quản lý môi trường.\n* **Kỹ năng cộng thêm (Điểm cộng):**\n  * Có kinh nghiệm tích hợp các dịch vụ AI/ML, Large Language Models (LLMs), hoặc Python-based AI microservices vào hệ thống Node.js.\n  * Hiểu biết về Cloud Platforms (AWS, GCP hoặc Azure).\n* **Kỹ năng mềm:** Tư duy giải quyết vấn đề xuất sắc, khả năng làm việc độc lập cũng như phối hợp nhóm tốt, tinh thần chủ động và trách nhiệm cao với sản phẩm.\n\n---\n\n### 4. QUYỀN LỢI & PHÚC LỢI (BENEFITS)\n* **Thu nhập & Thưởng:** Mức lương cạnh tranh (30 - 45 Triệu VND), xét tăng lương định kỳ hàng năm và thưởng hiệu suất (KPI/Performance Bonus) hấp dẫn.\n* **Chăm sóc sức khỏe:** Gói bảo hiểm sức khỏe cao cấp toàn diện cho cá nhân và gia đình; khám sức khỏe định kỳ hằng năm.\n* **Phát triển sự nghiệp:** Được tài trợ tham gia các khóa đào tạo chuyên sâu, chứng chỉ quốc tế và tham dự các hội thảo công nghệ lớn.\n* **Môi trường làm việc:** Môi trường quốc tế năng động, cởi mở, văn hóa tôn trọng sự sáng tạo; cơ hội thăng tiến rõ ràng lên các vị trí Tech Lead hoặc Engineering Manager.\n* **Phúc lợi khác:** \n  * Trang thiết bị làm việc hiện đại (Macbook Pro/High-end PC).\n  * Phụ cấp ăn trưa, gửi xe, team building hàng quý, du lịch công ty hằng năm (Company trip).\n  * Thời gian làm việc linh hoạt (Flexible working hours), hỗ trợ làm việc từ xa (Hybrid working).\n\n---\n\n### 5. LƯƠNG THƯỞNG & ĐÃI NGỘ (SALARY & COMPENSATION)\n* **Khoảng lương:** 30,000,000 VND - 45,000,000 VND (Gross/Net tùy thỏa thuận).\n* **Tháng lương thứ 13:** Đảm bảo theo chính sách công ty.\n* **Cổ phiếu thưởng (ESOP):** Xem xét dành cho các nhân sự cấp cao có cống hiến xuất sắc lâu dài.\n\n---\n\n### 6. QUY TRÌNH TUYỂN DỤNG (RECRUITMENT PROCESS)\nQuy trình tuyển dụng tinh gọn, minh bạch và tôn trọng thời gian của ứng viên (Tổng thời gian dự kiến: 1 - 2 tuần):\n1. **Vòng 1: Sơ loại hồ sơ (CV Screening):** Đánh giá năng lực và kinh nghiệm qua hồ sơ.\n2. **Vòng 2: Phỏng vấn kỹ thuật sơ bộ (Technical Interview):** Trao đổi chuyên sâu về kiến trúc Node.js, RabbitMQ, Microservices và tư duy giải thuật với Tech Lead.\n3. **Vòng 3: Bài kiểm tra kỹ thuật thực tế (Take-home Test / Live Coding):** Giải quyết bài toán thực tế về thiết kế hệ thống AI Backend.\n4. **Vòng 4: Phỏng vấn trực tiếp với Giám đốc Kỹ thuật & Nhân sự (Final Interview):** Thảo luận về định hướng nghề nghiệp, văn hóa và đàm phán mức lương, phúc lợi.\n5. **Vòng 5: Nhận offer và Onboarding.**\n\n---\n*Chúng tôi là nhà tuyển dụng thực hiện nguyên tắc bình đẳng cơ hội (Equal Opportunity Employer). Tất cả các ứng viên đủ điều kiện đều được chào đón mà không phân biệt giới tính, tuổi tác hay tôn giáo.*",
+        "status": "PUBLISHED",
+        "approval_status": "APPROVED",
+        "approved_by": "AI Talent Acquisition & HR Director (Nguyen Thi My Hoa)",
+        "job_id": 67567,
+        "notification_channel": "Internal HR Portal & Slack Webhook",
+        "notification_status": "DELIVERED"
+      }
+    },
+    "error": null
+  }
+]
