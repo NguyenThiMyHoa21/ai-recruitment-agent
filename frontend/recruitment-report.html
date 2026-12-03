@@ -822,6 +822,34 @@ window.candidatesCache = [];
 window.jobsCache = [];
 window.currentFilter = 'ALL';
 
+function pollReportTask(taskId) {
+  let attempts = 0;
+  const maxAttempts = 30;
+  const timer = setInterval(async () => {
+    attempts++;
+    try {
+      const res = await fetch(`${API_BASE}/api/tasks/${encodeURIComponent(taskId)}?t=` + Date.now());
+      if (!res.ok) return;
+      const json = await res.json();
+      const task = json.task;
+      if (!task) return;
+
+      if (task.status === "COMPLETED" && task.result) {
+        clearInterval(timer);
+        const insightsText = task.result.ai_insights || "Báo cáo chiến lược đã được hoàn tất qua Callback Queue.";
+        document.getElementById("aiInsights").innerHTML =
+          `<div class="mb-2 small text-success fw-semibold"><i class="fa-solid fa-circle-check me-1"></i> Đã đồng bộ ngược hoàn tất từ Callback Queue (${taskId})</div>` +
+          insightsText.replace(/\n/g, '<br>');
+        document.getElementById("approvalStatus").innerText = task.result.approval_status || "APPROVED";
+      } else if (task.status === "FAILED" || attempts >= maxAttempts) {
+        clearInterval(timer);
+      }
+    } catch (e) {
+      if (attempts >= maxAttempts) clearInterval(timer);
+    }
+  }, 2000);
+}
+
 async function generateReport() {
   const btn = document.getElementById("btnGenerate");
   const loader = document.getElementById("loading");
@@ -884,12 +912,22 @@ async function generateReport() {
       document.getElementById("summaryPassRate").innerText = passRate;
       document.getElementById("summaryAvgScore").innerText = avgScore;
 
-      // AI INSIGHTS
-      document.getElementById("aiInsights").innerHTML = (data.ai_insights || "Đã tổng hợp số liệu tuyển dụng thời gian thực từ cơ sở dữ liệu.")
-        .replace(/\n/g, '<br>');
+      // AI INSIGHTS (Nếu đang chạy bất đồng bộ qua RabbitMQ Queue -> hiển thị tức thì KPI & poll Callback Queue)
+      if ((data.async || response.status === 202) && data.taskId) {
+        document.getElementById("aiInsights").innerHTML =
+          `<div class="p-3 rounded-3 border bg-light">` +
+          `<div class="fw-bold text-primary mb-1"><i class="fa-solid fa-bolt me-1"></i> Số liệu KPI đã tổng hợp tức thì! AI CHRO đang phân tích chiến lược ngầm qua hàng đợi RabbitMQ...</div>` +
+          `<div class="small text-muted">Mã tác vụ: <code>${data.taskId}</code> · Request Queue: <code>${data.queue || 'wf3.recruitment_report.request'}</code> · Callback Queue: <code>${data.replyTo || 'recruitment.callback.response'}</code></div>` +
+          `</div>`;
+        document.getElementById("approvalStatus").innerText = "PROCESSING (QUEUE)";
+        pollReportTask(data.taskId);
+      } else {
+        document.getElementById("aiInsights").innerHTML = (data.ai_insights || "Đã tổng hợp số liệu tuyển dụng thời gian thực từ cơ sở dữ liệu.")
+          .replace(/\n/g, '<br>');
 
-      const approvalStatus = data.approval_status || statistics.approval_status || "APPROVED";
-      document.getElementById("approvalStatus").innerText = approvalStatus;
+        const approvalStatus = data.approval_status || statistics.approval_status || "APPROVED";
+        document.getElementById("approvalStatus").innerText = approvalStatus;
+      }
 
       const createdAt = data.created_at || statistics.created_at || new Date().toLocaleString("vi-VN");
       document.getElementById("reportCreatedAt").innerText = createdAt;

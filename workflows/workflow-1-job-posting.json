@@ -21,7 +21,27 @@
     },
     {
       "parameters": {
-        "jsCode": "const body = $input.first().json.body || $input.first().json;\n\n// Sanitize & validate fields\nconst position = String(body.position || body.title || '').trim();\nconst department = String(body.department || 'Nhân sự & Vận hành').trim();\nconst location = String(body.location || 'Hồ Chí Minh / Toàn quốc').trim();\nconst salary = String(body.salary || 'Thỏa thuận theo năng lực (15 - 35 triệu VNĐ)').trim();\nconst rawReqs = String(body.requirements || body.skills || 'Kỹ năng chuyên môn, tư duy logic, làm việc nhóm').trim();\n\n// Security sanitization - strip harmful injection payloads\nconst cleanPosition = position.replace(/[<>'\"\\\\;]/g, '');\nconst cleanReqs = rawReqs.replace(/[<>'\"\\\\;]/g, '');\n\nconst isValid = cleanPosition.length > 0;\n\nreturn [{\n  json: {\n    is_valid: isValid,\n    position: cleanPosition || 'Chuyên viên Nhân sự & Tuyển dụng',\n    department: department,\n    location: location,\n    salary: salary,\n    requirements: cleanReqs,\n    requested_by: body.requested_by || 'HR_Department',\n    timestamp: new Date().toISOString()\n  }\n}];"
+        "queue": "wf1.job_posting.request",
+        "options": {
+          "jsonParseBody": true,
+          "acknowledge": "executionFinishesSuccessfully",
+          "durable": true
+        }
+      },
+      "id": "wf1-node-1b-rabbitmq-trigger",
+      "name": "Step 1B: RabbitMQ Queue Consumer",
+      "type": "n8n-nodes-base.rabbitmqTrigger",
+      "typeVersion": 1,
+      "position": [
+        -1400,
+        520
+      ],
+      "disabled": false,
+      "continueOnFail": true
+    },
+    {
+      "parameters": {
+        "jsCode": "const raw = $input.first().json;\nlet envelope = raw.body || raw.content || raw;\nif (typeof envelope === 'string') {\n  try { envelope = JSON.parse(envelope); } catch (e) { envelope = {}; }\n}\nconst body = envelope.payload || envelope;\nconst taskId = envelope.task_id || body.task_id || null;\nconst replyTo = envelope.reply_to || body.reply_to || 'recruitment.callback.response';\n\n// Sanitize & validate fields\nconst position = String(body.position || body.title || '').trim();\nconst department = String(body.department || 'Nhân sự & Vận hành').trim();\nconst location = String(body.location || 'Hồ Chí Minh / Toàn quốc').trim();\nconst salary = String(body.salary || 'Thỏa thuận theo năng lực (15 - 35 triệu VNĐ)').trim();\nconst rawReqs = String(body.requirements || body.skills || 'Kỹ năng chuyên môn, tư duy logic, làm việc nhóm').trim();\n\n// Security sanitization - strip harmful injection payloads\nconst cleanPosition = position.replace(/[<>'\"\\\\;]/g, '');\nconst cleanReqs = rawReqs.replace(/[<>'\"\\\\;]/g, '');\n\nconst isValid = cleanPosition.length > 0;\n\nreturn [{\n  json: {\n    task_id: taskId,\n    reply_to: replyTo,\n    is_valid: isValid,\n    position: cleanPosition || 'Chuyên viên Nhân sự & Tuyển dụng',\n    department: department,\n    location: location,\n    salary: salary,\n    requirements: cleanReqs,\n    requested_by: body.requested_by || 'HR_Department',\n    timestamp: new Date().toISOString()\n  }\n}];"
       },
       "id": "wf1-node-2-validator",
       "name": "Step 2: Input Validator & Schema Sanitizer",
@@ -245,7 +265,7 @@
     },
     {
       "parameters": {
-        "jsCode": "const job = $('Step 7: Format Standard Job Profile').first().json;\nconst dbResult = $('Step 8: Persistence - Save Job Record to Database').first().json;\n\nreturn [{\n  json: {\n    ...job,\n    job_id: dbResult.insertId || 0,\n    notification_channel: 'Internal HR Portal & Slack Webhook',\n    notification_status: 'DELIVERED'\n  }\n}];"
+        "jsCode": "const job = $('Step 7: Format Standard Job Profile').first().json;\nconst dbResult = $('Step 8: Persistence - Save Job Record to Database').first().json;\nconst validator = $('Step 2: Input Validator & Schema Sanitizer').first().json;\n\nreturn [{\n  json: {\n    ...job,\n    task_id: validator.task_id || null,\n    workflow: 'WF1',\n    reply_to: validator.reply_to || 'recruitment.callback.response',\n    job_id: dbResult.insertId || 0,\n    notification_channel: 'Internal HR Portal & RabbitMQ Callback Queue',\n    notification_status: 'DELIVERED'\n  }\n}];"
       },
       "id": "wf1-node-10-notify",
       "name": "Step 10: Multi-Channel Notification Dispatcher",
@@ -271,6 +291,24 @@
         1150,
         300
       ]
+    },
+    {
+      "parameters": {
+        "queue": "recruitment.callback.response",
+        "sendInputData": true,
+        "options": {
+          "durable": true
+        }
+      },
+      "id": "wf1-node-11b-rabbitmq-callback",
+      "name": "Step 11B: RabbitMQ Callback Publisher (Reverse Sync)",
+      "type": "n8n-nodes-base.rabbitmq",
+      "typeVersion": 1.1,
+      "position": [
+        1150,
+        520
+      ],
+      "continueOnFail": true
     }
   ],
   "connections": {
@@ -418,6 +456,22 @@
         [
           {
             "node": "Step 11: Respond to Webhook",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Step 11B: RabbitMQ Callback Publisher (Reverse Sync)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Step 1B: RabbitMQ Queue Consumer": {
+      "main": [
+        [
+          {
+            "node": "Step 2: Input Validator & Schema Sanitizer",
             "type": "main",
             "index": 0
           }

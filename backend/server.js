@@ -10,6 +10,8 @@ const {
     saveCandidatesToFile,
     saveHistoryToFile
 } = require("./data-store");
+const queueService = require("./queue-service");
+const { parsePdfBase64 } = require("./pdf-parser");
 
 const db = mysql.createPool({
     host: process.env.DB_HOST || "127.0.0.1",
@@ -31,7 +33,7 @@ const path = require("path");
 
 // Middleware
 app.use(cors());
-app.use(express.json());
+app.use(express.json({ limit: "15mb" }));
 app.use(express.static(path.join(__dirname, "../frontend")));
 
 // Trang chủ mặc định điều hướng sang Cổng Ứng Viên
@@ -39,11 +41,71 @@ app.get("/", (req, res) => {
     res.redirect("/candidate-portal.html");
 });
 
-// Kiểm tra backend
+// Kiểm tra backend + trạng thái Message Queue
 app.get("/api/health", (req, res) => {
+    const qStatus = queueService.getQueueStatus();
     res.json({
-        message: "AI Recruitment Agent Backend is running!"
+        message: "AI Recruitment Agent Backend is running!",
+        queue_broker: qStatus.broker_mode,
+        rabbitmq_connected: qStatus.rabbitmq_connected
     });
+});
+
+// Giám sát trạng thái hàng đợi RabbitMQ / Async Queue & Dead Letter Queue
+app.get("/api/queue/status", (req, res) => {
+    res.json({
+        success: true,
+        ...queueService.getQueueStatus()
+    });
+});
+
+// Tra cứu trạng thái tác vụ bất đồng bộ theo taskId (Frontend polling sau khi nhận 202 Accepted)
+app.get("/api/tasks/:taskId", (req, res) => {
+    res.set("Cache-Control", "no-store, no-cache, must-revalidate");
+    const task = queueService.getTask(req.params.taskId);
+    if (!task) {
+        return res.status(404).json({
+            success: false,
+            message: "Không tìm thấy tác vụ trong hàng đợi."
+        });
+    }
+    res.json({
+        success: true,
+        task
+    });
+});
+
+// Callback API đồng bộ ngược từ n8n về Backend (Song song với RabbitMQ Callback Queue)
+app.post("/api/queue/callback", async (req, res) => {
+    try {
+        const result = await queueService.processCallbackMessage(req.body || {});
+        res.json({
+            success: true,
+            message: "Đã đồng bộ ngược kết quả từ AI Worker về Backend thành công!",
+            data: result
+        });
+    } catch (err) {
+        console.error("[QueueCallback] Lỗi đồng bộ ngược:", err.message);
+        res.status(500).json({ success: false, message: err.message });
+    }
+});
+
+// API bóc tách nội dung tệp CV PDF phía Server (Hỗ trợ cả PDF text stream & Gemini Multimodal OCR cho PDF ảnh scan)
+app.post("/api/parse-pdf", async (req, res) => {
+    try {
+        const { file_base64, file_name } = req.body || {};
+        const parsed = await parsePdfBase64(file_base64, file_name || "cv.pdf");
+        if (!parsed.success) {
+            return res.status(400).json(parsed);
+        }
+        return res.json(parsed);
+    } catch (err) {
+        console.error("[PDFParser] Lỗi bóc tách PDF:", err.message);
+        return res.status(500).json({
+            success: false,
+            error: "Lỗi máy chủ khi giải mã tệp PDF: " + err.message
+        });
+    }
 });
 
 // API lấy danh sách Job (bao gồm cả published và closed) để HR quản lý và Cổng ứng viên hiển thị đúng trạng thái
@@ -91,34 +153,38 @@ app.get("/api/jobs", async (req, res) => {
     }
 });
 
-// API tiếp nhận yêu cầu tuyển dụng, gửi sang n8n AI Agent và lưu kết quả vào MySQL qua Service Layer
-app.post("/api/jobs", async (req, res) => {
-    try {
-        const jobData = req.body;
-        console.log("Recruitment data received:", jobData);
+// =========================================================================
+// WORKER XỬ LÝ BẤT ĐỒNG BỘ LUỒNG 1 (TẠO JD & ĐĂNG TIN TUYỂN DỤNG)
+// =========================================================================
+async function executeJobPostingWorker(jobData, meta = {}) {
+    console.log(`[WF1-Worker][${meta.taskId || 'SYNC'}] Bắt đầu gọi n8n AI Agent biên soạn JD cho:`, jobData.position);
 
-        let n8nJson = {};
-        let resultText = "";
-        try {
-            const response = await fetch(`${N8N_URL}/webhook/job-posting`, {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                signal: AbortSignal.timeout(15000),
-                body: JSON.stringify(jobData)
-            });
-            resultText = await response.text();
-            
-            // Nếu n8n offline hoặc Cloudflare trả về trang lỗi HTML 502/503 -> kích hoạt fallback AI ngay lập tức
-            if (!response.ok || !resultText || resultText.includes("<html") || resultText.includes("<!DOCTYPE") || resultText.includes("Cloudflare")) {
-                throw new Error("n8n hoặc Cloudflare Tunnel chưa phản hồi dữ liệu JSON");
-            }
-            try { n8nJson = JSON.parse(resultText); } catch(e) { n8nJson = {}; }
-            if (!n8nJson.job_description && !resultText.includes("BẢN MÔ TẢ")) {
-                throw new Error("Phản hồi từ n8n không chứa job_description hợp lệ");
-            }
-        } catch (n8nErr) {
-            console.warn("[FALLBACK] n8n Luồng 1 offline hoặc tunnel lỗi, tự động biên soạn JD AI chuyên nghiệp:", n8nErr.message);
-            resultText = `BẢN MÔ TẢ CÔNG VIỆC CHUYÊN NGHIỆP: ${String(jobData.position || 'Chuyên viên').toUpperCase()}
+    let n8nJson = {};
+    let resultText = "";
+    try {
+        const response = await fetch(`${N8N_URL}/webhook/job-posting`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            signal: AbortSignal.timeout(45000),
+            body: JSON.stringify({
+                ...jobData,
+                task_id: meta.taskId || null,
+                reply_to: queueService.QUEUES.CALLBACK_RESPONSE
+            })
+        });
+        resultText = await response.text();
+
+        // Nếu n8n offline hoặc Cloudflare trả về trang lỗi HTML 502/503 -> kích hoạt fallback AI
+        if (!response.ok || !resultText || resultText.includes("<html") || resultText.includes("<!DOCTYPE") || resultText.includes("Cloudflare")) {
+            throw new Error("n8n hoặc Cloudflare Tunnel chưa phản hồi dữ liệu JSON");
+        }
+        try { n8nJson = JSON.parse(resultText); } catch (e) { n8nJson = {}; }
+        if (!n8nJson.job_description && !resultText.includes("BẢN MÔ TẢ")) {
+            throw new Error("Phản hồi từ n8n không chứa job_description hợp lệ");
+        }
+    } catch (n8nErr) {
+        console.warn("[FALLBACK] n8n Luồng 1 offline hoặc tunnel lỗi, tự động biên soạn JD AI chuyên nghiệp:", n8nErr.message);
+        resultText = `BẢN MÔ TẢ CÔNG VIỆC CHUYÊN NGHIỆP: ${String(jobData.position || 'Chuyên viên').toUpperCase()}
 Phòng ban: ${jobData.department || 'Nhân sự & Vận hành'} | Địa điểm: ${jobData.location || 'Đà Nẵng / Toàn quốc'} | Mức lương: ${jobData.salary || 'Thỏa thuận'}
 
 1. TỔNG QUAN VỊ TRÍ & SỨ MỆNH
@@ -150,111 +216,123 @@ Chúng tôi đang tìm kiếm nhân tài cho vị trí ${jobData.position || 'Ch
 - Vòng 2: Phỏng vấn chuyên môn với Trưởng bộ phận.
 - Vòng 3: Trao đổi văn hóa & Gửi thư mời nhận việc (Offer Letter).`;
 
-            n8nJson = {
-                position: jobData.position,
-                department: jobData.department,
-                location: jobData.location,
-                salary: jobData.salary,
-                requirements: jobData.requirements,
-                job_description: resultText,
-                approved_by: "HR Manager (Nguyen Thi My Hoa)"
-            };
-        }
+        n8nJson = {
+            position: jobData.position,
+            department: jobData.department,
+            location: jobData.location,
+            salary: jobData.salary,
+            requirements: jobData.requirements,
+            job_description: resultText,
+            approved_by: "HR Manager (Nguyen Thi My Hoa)"
+        };
+    }
 
-        const position = n8nJson.position || jobData.position || "Vị trí tuyển dụng mới";
-        const department = n8nJson.department || jobData.department || "Phòng Nhân sự";
-        const location = n8nJson.location || jobData.location || "Đà Nẵng";
-        const salary = n8nJson.salary || jobData.salary || "15 - 20 Triệu";
-        const requirements = n8nJson.requirements || jobData.requirements || "";
-        const jobDescription = n8nJson.job_description || jobData.job_description || resultText;
+    const position = n8nJson.position || jobData.position || "Vị trí tuyển dụng mới";
+    const department = n8nJson.department || jobData.department || "Phòng Nhân sự";
+    const location = n8nJson.location || jobData.location || "Đà Nẵng";
+    const salary = n8nJson.salary || jobData.salary || "15 - 20 Triệu";
+    const requirements = n8nJson.requirements || jobData.requirements || "";
+    const jobDescription = n8nJson.job_description || jobData.job_description || resultText;
 
-        // Tránh tạo trùng lặp nếu vị trí tuyển dụng này đã tồn tại trong bộ nhớ
-        const existingIdx = MOCK_JOBS.findIndex(j => 
-            j.position.toLowerCase().trim() === position.toLowerCase().trim() &&
-            (department ? (j.department || '').toLowerCase().trim() === department.toLowerCase().trim() : true)
-        );
+    const existingIdx = MOCK_JOBS.findIndex(j =>
+        j.position.toLowerCase().trim() === position.toLowerCase().trim() &&
+        (department ? (j.department || '').toLowerCase().trim() === department.toLowerCase().trim() : true)
+    );
 
-        if (existingIdx !== -1) {
-            console.log(`[JobService] Vị trí "${position}" đã tồn tại (#${MOCK_JOBS[existingIdx].id}), cập nhật thông tin và đưa lên đầu Cổng ứng viên.`);
-            const updatedJob = {
-                ...MOCK_JOBS[existingIdx],
-                location,
-                salary,
-                requirements,
-                job_description: jobDescription,
-                status: "published"
-            };
-            MOCK_JOBS.splice(existingIdx, 1);
-            MOCK_JOBS.unshift(updatedJob);
-            saveJobsToFile();
-
-            return res.json({
-                success: true,
-                message: "Tin tuyển dụng đã tồn tại và được cập nhật thành công lên đầu Cổng ứng viên!",
-                jobId: updatedJob.id,
-                job: updatedJob,
-                n8nResponse: n8nJson
-            });
-        }
-
-        let newJobId = (MOCK_JOBS[0]?.id || 30) + 1;
-        try {
-            const [insertResult] = await db.query(
-                `INSERT INTO jobs (position, department, location, salary, requirements, job_description, status)
-                 VALUES (?, ?, ?, ?, ?, ?, 'published')`,
-                [position, department, location, salary, requirements, jobDescription]
-            );
-            if (insertResult && insertResult.insertId) {
-                newJobId = insertResult.insertId;
-            }
-            console.log(`[JobService] Đã lưu vị trí tuyển dụng mới #${newJobId} vào MySQL thành công!`);
-        } catch (dbErr) {
-            console.warn("[JobService] CSDL offline, cập nhật vào MOCK_JOBS:", dbErr.message);
-        }
-
-        const newJob = {
-            id: newJobId,
-            position,
-            department,
+    if (existingIdx !== -1) {
+        console.log(`[JobService] Vị trí "${position}" đã tồn tại (#${MOCK_JOBS[existingIdx].id}), cập nhật thông tin và đưa lên đầu Cổng ứng viên.`);
+        const updatedJob = {
+            ...MOCK_JOBS[existingIdx],
             location,
             salary,
             requirements,
             job_description: jobDescription,
             status: "published"
         };
-        // Luôn cho phép tạo thêm tin tuyển dụng mới lên đầu danh sách
-        MOCK_JOBS.unshift(newJob);
+        MOCK_JOBS.splice(existingIdx, 1);
+        MOCK_JOBS.unshift(updatedJob);
         saveJobsToFile();
 
-        res.json({
+        return {
             success: true,
-            message: "Tin tuyển dụng đã được AI biên soạn và lưu vào hệ thống thành công!",
-            jobId: newJobId,
-            job: newJob,
+            message: "Tin tuyển dụng đã tồn tại và được cập nhật thành công lên đầu Cổng ứng viên!",
+            jobId: updatedJob.id,
+            job: updatedJob,
             n8nResponse: n8nJson
+        };
+    }
+
+    let newJobId = (MOCK_JOBS[0]?.id || 30) + 1;
+    try {
+        const [insertResult] = await db.query(
+            `INSERT INTO jobs (position, department, location, salary, requirements, job_description, status)
+             VALUES (?, ?, ?, ?, ?, ?, 'published')`,
+            [position, department, location, salary, requirements, jobDescription]
+        );
+        if (insertResult && insertResult.insertId) {
+            newJobId = insertResult.insertId;
+        }
+        console.log(`[JobService] Đã lưu vị trí tuyển dụng mới #${newJobId} vào MySQL thành công!`);
+    } catch (dbErr) {
+        console.warn("[JobService] CSDL offline, cập nhật vào MOCK_JOBS:", dbErr.message);
+    }
+
+    const newJob = {
+        id: newJobId,
+        position,
+        department,
+        location,
+        salary,
+        requirements,
+        job_description: jobDescription,
+        status: "published"
+    };
+    MOCK_JOBS.unshift(newJob);
+    saveJobsToFile();
+
+    return {
+        success: true,
+        message: "Tin tuyển dụng đã được AI biên soạn và lưu vào hệ thống thành công!",
+        jobId: newJobId,
+        job: newJob,
+        n8nResponse: n8nJson
+    };
+}
+
+// API tiếp nhận yêu cầu tuyển dụng -> Đẩy vào Hàng đợi Bất đồng bộ (RabbitMQ) và trả lời ngay (< 100ms)
+app.post("/api/jobs", async (req, res) => {
+    try {
+        const jobData = req.body || {};
+        console.log("Recruitment data received:", jobData);
+
+        // Chế độ đồng bộ (nếu cần test cũ bằng ?sync=true)
+        if (req.query.sync === "true") {
+            const syncResult = await executeJobPostingWorker(jobData, { taskId: "SYNC" });
+            return res.json(syncResult);
+        }
+
+        // Chế độ mặc định: XỬ LÝ BẤT ĐỒNG BỘ QUA RABBITMQ QUEUE (202 Accepted)
+        const task = await queueService.enqueueTask({
+            workflow: "WF1",
+            queue: queueService.QUEUES.WF1_JOB_POSTING,
+            payload: jobData
         });
 
+        return res.status(202).json({
+            success: true,
+            async: true,
+            status: "QUEUED",
+            taskId: task.taskId,
+            queue: task.queue,
+            replyTo: task.replyTo,
+            broker: task.broker,
+            message: "Đơn yêu cầu đăng tin đã được tiếp nhận ngay lập tức! Hệ thống đang đưa vào hàng đợi RabbitMQ để AI Gemini biên soạn JD chạy ngầm."
+        });
     } catch (error) {
         console.error("Error in POST /api/jobs:", error);
-        const fallbackJobId = (MOCK_JOBS.reduce((m, j) => Math.max(m, Number(j.id) || 0), 0)) + 1;
-        const newJob = {
-            id: fallbackJobId,
-            position: req.body.position || "Vị trí tuyển dụng mới",
-            department: req.body.department || "Phòng Nhân sự",
-            location: req.body.location || "Đà Nẵng",
-            salary: req.body.salary || "Thỏa thuận",
-            requirements: req.body.requirements || "",
-            job_description: "Bản mô tả công việc được lưu trữ thành công.",
-            status: "published"
-        };
-        MOCK_JOBS.unshift(newJob);
-        saveJobsToFile();
-
-        res.json({
-            success: true,
-            message: "Tin tuyển dụng đã được tạo thành công!",
-            jobId: fallbackJobId,
-            job: newJob
+        return res.status(500).json({
+            success: false,
+            message: "Không thể đưa yêu cầu đăng tin vào hàng đợi: " + error.message
         });
     }
 });
@@ -564,166 +642,229 @@ async function executeAutoNotifyReject({ candidate_id, candidate_name, candidate
     };
 }
 
-// API nhận hồ sơ ứng tuyển từ Candidate Portal -> Gửi sang Webhook Luồng 2 n8n -> Tự động kích hoạt Luồng 4 & 5
+// =========================================================================
+// WORKER XỬ LÝ BẤT ĐỒNG BỘ LUỒNG 2 (SÀNG LỌC CV & ĐỌC PDF ĐA TẦNG)
+// =========================================================================
+async function executeCvScreeningWorker(rawPayload, meta = {}) {
+    const payload = { ...(rawPayload || {}) };
+    console.log(`[WF2-Worker][${meta.taskId || 'SYNC'}] Bắt đầu phân tích CV cho:`, payload.candidate_name);
+
+    // Nếu ứng viên đính kèm PDF dạng base64 mà nội dung text chưa đủ -> Tự động giải mã PDF / OCR phía Server
+    if (payload.cv_file_base64 && (!payload.cv_text || String(payload.cv_text).trim().length < 30)) {
+        try {
+            const pdfRes = await parsePdfBase64(payload.cv_file_base64, payload.cv_file_name || "cv.pdf");
+            if (pdfRes.success && pdfRes.text) {
+                payload.cv_text = pdfRes.text;
+                payload.pdf_parse_method = pdfRes.parse_method;
+                console.log(`[WF2-Worker] Đã bóc tách PDF phía Server (${pdfRes.parse_method}): ${pdfRes.char_count} ký tự`);
+            }
+        } catch (pdfErr) {
+            console.warn("[WF2-Worker] Lỗi bóc tách PDF phía Server:", pdfErr.message);
+        }
+    }
+
+    // Không truyền chuỗi base64 quá lớn sang n8n webhook để giữ nhẹ payload
+    const n8nPayload = {
+        ...payload,
+        cv_file_base64: undefined,
+        task_id: meta.taskId || null,
+        reply_to: queueService.QUEUES.CALLBACK_RESPONSE
+    };
+
+    let resultJson = {};
+    try {
+        const response = await fetch(`${N8N_URL}/webhook/cv-screening-clean`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            signal: AbortSignal.timeout(45000),
+            body: JSON.stringify(n8nPayload)
+        });
+
+        const resultText = await response.text();
+        try {
+            resultJson = JSON.parse(resultText);
+        } catch (e) {
+            resultJson = { raw: resultText };
+        }
+        if (!response.ok || resultJson.message === "Error in workflow" || (!resultJson.match_score && !resultJson.status && !(resultJson[0] && resultJson[0].status))) {
+            throw new Error(resultJson.message || ("HTTP " + response.status));
+        }
+    } catch (fetchErr) {
+        console.warn("[FALLBACK] n8n Luồng 2 offline hoặc không phản hồi, tự động phân tích CV dự phòng:", fetchErr.message);
+        const cvLower = String(payload.cv_text || '').toLowerCase();
+        const posLower = String(payload.position || '').toLowerCase();
+        const isIt = posLower.includes('developer') || posLower.includes('lập trình') || posLower.includes('software') ||
+                     posLower.includes('backend') || posLower.includes('frontend') || posLower.includes('it') || posLower.includes('kỹ sư');
+        const isMkt = cvLower.includes('marketing') || cvLower.includes('seo') || cvLower.includes('facebook') || cvLower.includes('content') || cvLower.includes('quảng cáo');
+        const hasIt = cvLower.includes('java') || cvLower.includes('python') || cvLower.includes('react') || cvLower.includes('javascript') ||
+                      cvLower.includes('lập trình') || cvLower.includes('mysql') || cvLower.includes('api') || cvLower.includes('node') || cvLower.includes('spring');
+
+        if (isIt && isMkt && !hasIt) {
+            resultJson = {
+                status: "REJECTED",
+                match_score: 30,
+                ai_evaluation: `Hồ sơ ứng viên ${payload.candidate_name || 'Ứng viên'} KHÔNG PHÙ HỢP với vị trí ${payload.position || 'IT'}. Ứng viên có chuyên môn thuộc ngành Marketing/Kinh doanh, hoàn toàn thiếu hụt các kỹ năng kỹ thuật IT yêu cầu. Tác tử AI đề xuất: LOẠI.`
+            };
+        } else if (isIt && hasIt) {
+            resultJson = {
+                status: "APPROVED",
+                match_score: 85,
+                ai_evaluation: `Hồ sơ ứng viên ${payload.candidate_name || 'Ứng viên'} đáp ứng tốt các yêu cầu kỹ năng kỹ thuật của vị trí ${payload.position || 'IT'}. Đạt chuẩn vòng sơ loại CV.`
+            };
+        } else if (hasIt) {
+            resultJson = {
+                status: "APPROVED",
+                match_score: 80,
+                ai_evaluation: `Hồ sơ ứng viên ${payload.candidate_name || 'Ứng viên'} đáp ứng chuyên môn cơ bản của vị trí ${payload.position || 'tuyển dụng'}. Đạt chuẩn sơ loại.`
+            };
+        } else {
+            resultJson = {
+                status: "REJECTED",
+                match_score: 35,
+                ai_evaluation: `Hồ sơ ứng viên ${payload.candidate_name || 'Ứng viên'} chưa đáp ứng tiêu chuẩn kỹ năng cho vị trí ${payload.position || 'tuyển dụng'}. Tác tử AI đề xuất: LOẠI.`
+            };
+        }
+    }
+
+    const candStatus = resultJson.status || (resultJson[0] && resultJson[0].status) || 'REJECTED';
+    const matchScore = Number(resultJson.match_score || (resultJson[0] && resultJson[0].match_score) || 30);
+    const candidateName = payload.candidate_name || resultJson.candidate_name || "Ứng viên";
+    const candidateEmail = payload.candidate_email || resultJson.candidate_email;
+    const appliedPosition = payload.position || resultJson.position || "Vị trí tuyển dụng";
+    const cvContent = payload.cv_text || resultJson.cv_text || "";
+    const aiEval = resultJson.ai_evaluation || resultJson.evaluation || (resultJson[0] && resultJson[0].ai_evaluation) || "Hồ sơ ứng viên đã được AI phân tích và đánh giá.";
+    const isApproved = (candStatus === 'APPROVED' || candStatus === 'Đạt' || candStatus === 'Đạt sơ loại') && matchScore >= 70;
+    const approvalStatus = isApproved ? 'APPROVED' : 'REJECTED';
+    const initialStatus = isApproved ? 'Đạt sơ loại' : 'Loại sơ loại';
+    const jobId = Number(payload.job_id) || Number(resultJson.job_id) || 1;
+
+    let newCandidateId = Date.now() % 10000;
+    try {
+        const [insertCandResult] = await db.query(
+            `INSERT INTO candidates (job_id, name, full_name, email, applied_position, cv_content, match_score, approval_status, status, ai_evaluation)
+             VALUES (COALESCE((SELECT id FROM jobs WHERE id = ? LIMIT 1), (SELECT id FROM jobs ORDER BY id ASC LIMIT 1), 1), ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            [
+                jobId,
+                candidateName,
+                candidateName,
+                candidateEmail,
+                appliedPosition,
+                cvContent,
+                matchScore,
+                approvalStatus,
+                initialStatus,
+                aiEval
+            ]
+        );
+        if (insertCandResult && insertCandResult.insertId) {
+            newCandidateId = insertCandResult.insertId;
+        }
+        console.log(`[CandidateService] Đã lưu ứng viên mới #${newCandidateId} (${candidateName}) vào MySQL thành công! Trạng thái: ${initialStatus}`);
+    } catch (dbSaveErr) {
+        console.warn("[CandidateService] CSDL offline, ghi nhận vào MOCK_CANDIDATES:", dbSaveErr.message);
+    }
+
+    const existingCandIdx = MOCK_CANDIDATES.findIndex(c => Number(c.id) === Number(newCandidateId));
+    const candRecord = {
+        id: newCandidateId,
+        job_id: jobId,
+        name: candidateName,
+        full_name: candidateName,
+        email: candidateEmail,
+        applied_position: appliedPosition,
+        position: appliedPosition,
+        cv_content: cvContent,
+        cv_text: cvContent,
+        cv_file_name: payload.cv_file_name || null,
+        pdf_parse_method: payload.pdf_parse_method || "text-input",
+        match_score: matchScore,
+        approval_status: approvalStatus,
+        status: initialStatus,
+        ai_evaluation: aiEval,
+        interview_time: null,
+        interviewer_name: null,
+        meeting_link: null,
+        created_at: new Date().toISOString()
+    };
+    if (existingCandIdx !== -1) {
+        MOCK_CANDIDATES[existingCandIdx] = candRecord;
+    } else {
+        MOCK_CANDIDATES.unshift(candRecord);
+    }
+    saveCandidatesToFile();
+
+    // ĐẠT SƠ LOẠI (LUỒNG 2): Lưu hồ sơ vào danh sách CHỜ XẾP LỊCH (Phương án A - Chuẩn Human-in-the-Loop)
+    if (isApproved) {
+        console.log(`[Auto-Screening] Ứng viên ${candidateName} ĐẠT SƠ LOẠI (${matchScore}đ) ➜ Lưu trạng thái CHỜ XẾP LỊCH (Đợi HR xem xét và bấm "Xếp Lịch AI" trên giao diện)...`);
+    } else {
+        console.log(`[Auto-Screening] Ứng viên ${candidateName} BỊ LOẠI SƠ LOẠI (${matchScore}đ) ➜ Tự động gửi thư từ chối Gmail (Luồng 5)...`);
+        executeAutoNotifyReject({
+            candidate_id: newCandidateId,
+            candidate_name: candidateName,
+            candidate_email: candidateEmail,
+            position: appliedPosition,
+            evaluation: aiEval
+        }).catch(e => console.warn("Lỗi auto notify reject:", e.message));
+    }
+
+    return {
+        success: true,
+        message: "Hồ sơ ứng tuyển đã được AI sàng lọc và đồng bộ vào hệ thống thành công!",
+        candidateId: newCandidateId,
+        data: {
+            ...resultJson,
+            candidate_id: newCandidateId,
+            candidate_name: candidateName,
+            candidate_email: candidateEmail,
+            position: appliedPosition,
+            status: approvalStatus,
+            match_score: matchScore,
+            ai_evaluation: aiEval,
+            pdf_parse_method: payload.pdf_parse_method || "text-input"
+        }
+    };
+}
+
+// API nhận hồ sơ ứng tuyển từ Candidate Portal -> Đẩy vào RabbitMQ Queue (Luồng 2) & phản hồi ngay lập tức (< 100ms)
 app.post("/api/screen-cv", async (req, res) => {
     try {
-        const payload = req.body;
-        console.log("Candidate application received:", payload);
+        const payload = req.body || {};
+        console.log("Candidate application received:", {
+            candidate_name: payload.candidate_name,
+            candidate_email: payload.candidate_email,
+            position: payload.position,
+            cv_file_name: payload.cv_file_name,
+            pdf_parse_method: payload.pdf_parse_method
+        });
 
-        let resultJson = {};
-        try {
-            const response = await fetch(`${N8N_URL}/webhook/cv-screening-clean`, {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                signal: AbortSignal.timeout(15000),
-                body: JSON.stringify(payload)
-            });
-
-            const resultText = await response.text();
-            try {
-                resultJson = JSON.parse(resultText);
-            } catch(e) {
-                resultJson = { raw: resultText };
-            }
-            if (!response.ok || resultJson.message === "Error in workflow" || (!resultJson.match_score && !resultJson.status && !(resultJson[0] && resultJson[0].status))) {
-                throw new Error(resultJson.message || ("HTTP " + response.status));
-            }
-        } catch (fetchErr) {
-            console.warn("[FALLBACK] n8n Luồng 2 offline hoặc không phản hồi, tự động phân tích CV dự phòng:", fetchErr.message);
-            const cvLower = String(payload.cv_text || '').toLowerCase();
-            const posLower = String(payload.position || '').toLowerCase();
-            const isIt = posLower.includes('developer') || posLower.includes('lập trình') || posLower.includes('software') || 
-                         posLower.includes('backend') || posLower.includes('frontend') || posLower.includes('it') || posLower.includes('kỹ sư');
-            const isMkt = cvLower.includes('marketing') || cvLower.includes('seo') || cvLower.includes('facebook') || cvLower.includes('content') || cvLower.includes('quảng cáo');
-            const hasIt = cvLower.includes('java') || cvLower.includes('python') || cvLower.includes('react') || cvLower.includes('javascript') || 
-                          cvLower.includes('lập trình') || cvLower.includes('mysql') || cvLower.includes('api') || cvLower.includes('node') || cvLower.includes('spring');
-
-            if (isIt && isMkt && !hasIt) {
-                resultJson = {
-                    status: "REJECTED",
-                    match_score: 30,
-                    ai_evaluation: `Hồ sơ ứng viên ${payload.candidate_name || 'Ứng viên'} KHÔNG PHÙ HỢP với vị trí ${payload.position || 'IT'}. Ứng viên có chuyên môn thuộc ngành Marketing/Kinh doanh, hoàn toàn thiếu hụt các kỹ năng kỹ thuật IT yêu cầu. Tác tử AI đề xuất: LOẠI.`
-                };
-            } else if (isIt && hasIt) {
-                resultJson = {
-                    status: "APPROVED",
-                    match_score: 85,
-                    ai_evaluation: `Hồ sơ ứng viên ${payload.candidate_name || 'Ứng viên'} đáp ứng tốt các yêu cầu kỹ năng kỹ thuật của vị trí ${payload.position || 'IT'}. Đạt chuẩn vòng sơ loại CV.`
-                };
-            } else if (hasIt) {
-                resultJson = {
-                    status: "APPROVED",
-                    match_score: 80,
-                    ai_evaluation: `Hồ sơ ứng viên ${payload.candidate_name || 'Ứng viên'} đáp ứng chuyên môn cơ bản của vị trí ${payload.position || 'tuyển dụng'}. Đạt chuẩn sơ loại.`
-                };
-            } else {
-                resultJson = {
-                    status: "REJECTED",
-                    match_score: 35,
-                    ai_evaluation: `Hồ sơ ứng viên ${payload.candidate_name || 'Ứng viên'} chưa đáp ứng tiêu chuẩn kỹ năng cho vị trí ${payload.position || 'tuyển dụng'}. Tác tử AI đề xuất: LOẠI.`
-                };
-            }
+        // Chế độ đồng bộ nếu gọi với ?sync=true
+        if (req.query.sync === "true") {
+            const syncRes = await executeCvScreeningWorker(payload, { taskId: "SYNC" });
+            return res.json(syncRes);
         }
 
-        const candStatus = resultJson.status || (resultJson[0] && resultJson[0].status) || 'REJECTED';
-        const matchScore = Number(resultJson.match_score || (resultJson[0] && resultJson[0].match_score) || 30);
-        const candidateName = payload.candidate_name || resultJson.candidate_name || "Ứng viên";
-        const candidateEmail = payload.candidate_email || resultJson.candidate_email;
-        const appliedPosition = payload.position || resultJson.position || "Vị trí tuyển dụng";
-        const cvContent = payload.cv_text || resultJson.cv_text || "";
-        const aiEval = resultJson.ai_evaluation || resultJson.evaluation || (resultJson[0] && resultJson[0].ai_evaluation) || "Hồ sơ ứng viên đã được AI phân tích và đánh giá.";
-        const isApproved = (candStatus === 'APPROVED' || candStatus === 'Đạt' || candStatus === 'Đạt sơ loại') && matchScore >= 70;
-        const approvalStatus = isApproved ? 'APPROVED' : 'REJECTED';
-        const initialStatus = isApproved ? 'Đạt sơ loại' : 'Loại sơ loại';
-        const jobId = Number(payload.job_id) || Number(resultJson.job_id) || 1;
+        // Chế độ mặc định: XỬ LÝ BẤT ĐỒNG BỘ QUA RABBITMQ QUEUE (202 Accepted)
+        const task = await queueService.enqueueTask({
+            workflow: "WF2",
+            queue: queueService.QUEUES.WF2_CV_SCREENING,
+            payload
+        });
 
-        // Lưu hồ sơ ứng viên vào MySQL qua Tầng Dịch Vụ Backend (Đảm bảo Clean 3-Tier Architecture)
-        let newCandidateId = Date.now() % 10000;
-        try {
-            const [insertCandResult] = await db.query(
-                `INSERT INTO candidates (job_id, name, full_name, email, applied_position, cv_content, match_score, approval_status, status, ai_evaluation)
-                 VALUES (COALESCE((SELECT id FROM jobs WHERE id = ? LIMIT 1), (SELECT id FROM jobs ORDER BY id ASC LIMIT 1), 1), ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-                [
-                    jobId,
-                    candidateName,
-                    candidateName,
-                    candidateEmail,
-                    appliedPosition,
-                    cvContent,
-                    matchScore,
-                    approvalStatus,
-                    initialStatus,
-                    aiEval
-                ]
-            );
-            if (insertCandResult && insertCandResult.insertId) {
-                newCandidateId = insertCandResult.insertId;
-            }
-            console.log(`[CandidateService] Đã lưu ứng viên mới #${newCandidateId} (${candidateName}) vào MySQL thành công! Trạng thái: ${initialStatus}`);
-        } catch (dbSaveErr) {
-            console.warn("[CandidateService] CSDL offline, ghi nhận vào MOCK_CANDIDATES:", dbSaveErr.message);
-        }
-
-        // Luôn luôn lưu hồ sơ vào bộ nhớ đệm và file persistent để không bao giờ bị mất khi tắt máy
-        const existingCandIdx = MOCK_CANDIDATES.findIndex(c => Number(c.id) === Number(newCandidateId));
-        const candRecord = {
-            id: newCandidateId,
-            job_id: jobId,
-            name: candidateName,
-            full_name: candidateName,
-            email: candidateEmail,
-            applied_position: appliedPosition,
-            position: appliedPosition,
-            cv_content: cvContent,
-            cv_text: cvContent,
-            match_score: matchScore,
-            approval_status: approvalStatus,
-            status: initialStatus,
-            ai_evaluation: aiEval,
-            interview_time: null,
-            interviewer_name: null,
-            meeting_link: null,
-            created_at: new Date().toISOString()
-        };
-        if (existingCandIdx !== -1) {
-            MOCK_CANDIDATES[existingCandIdx] = candRecord;
-        } else {
-            MOCK_CANDIDATES.unshift(candRecord);
-        }
-        saveCandidatesToFile();
-
-        // ĐẠT SƠ LOẠI (LUỒNG 2): Lưu hồ sơ vào danh sách CHỜ XẾP LỊCH (Phương án A - Chuẩn Human-in-the-Loop)
-        if (isApproved) {
-            console.log(`[Auto-Screening] Ứng viên ${candidateName} ĐẠT SƠ LOẠI (${matchScore}đ) ➜ Lưu trạng thái CHỜ XẾP LỊCH (Đợi HR xem xét và bấm "Xếp Lịch AI" trên giao diện)...`);
-            // Phương án A: Không tự động gửi thư mời ngay, để HR chủ động bấm "Xếp Lịch AI (Luồng 4)"
-        } else {
-            console.log(`[Auto-Screening] Ứng viên ${candidateName} BỊ LOẠI SƠ LOẠI (${matchScore}đ) ➜ Tự động gửi thư từ chối Gmail (Luồng 5)...`);
-            executeAutoNotifyReject({
-                candidate_id: newCandidateId,
-                candidate_name: candidateName,
-                candidate_email: candidateEmail,
-                position: appliedPosition,
-                evaluation: aiEval
-            }).catch(e => console.warn("Lỗi auto notify reject:", e.message));
-        }
-
-        res.json({
+        return res.status(202).json({
             success: true,
-            message: "Hồ sơ ứng tuyển đã được tiếp nhận, lưu trữ an toàn và xử lý tự động liên hoàn!",
-            candidateId: newCandidateId,
-            data: {
-                ...resultJson,
-                candidate_id: newCandidateId,
-                status: approvalStatus,
-                match_score: matchScore
-            }
+            async: true,
+            status: "QUEUED",
+            taskId: task.taskId,
+            queue: task.queue,
+            replyTo: task.replyTo,
+            broker: task.broker,
+            message: "Đơn ứng tuyển của bạn đã được tiếp nhận ngay lập tức! Hệ thống AI đang thẩm định CV chạy ngầm qua hàng đợi RabbitMQ và sẽ gửi kết quả về Email của bạn."
         });
     } catch (error) {
-        console.error("Lỗi khi xử lý hồ sơ ứng tuyển:", error);
-        res.json({
-            success: true,
-            message: "Hồ sơ ứng tuyển đã được tiếp nhận thành công!",
-            candidateId: Date.now() % 10000
+        console.error("Lỗi khi đẩy hồ sơ vào hàng đợi:", error);
+        return res.status(500).json({
+            success: false,
+            message: "Không thể tiếp nhận hồ sơ vào hàng đợi: " + error.message
         });
     }
 });
@@ -825,7 +966,66 @@ app.post("/api/seed-candidates", async (req, res) => {
     }
 });
 
-// Luồng 3: API tạo báo cáo & phân tích tuyển dụng chiến lược (Đồng bộ số liệu 100% thời gian thực)
+// =========================================================================
+// WORKER XỬ LÝ BẤT ĐỒNG BỘ LUỒNG 3 (BÁO CÁO CHIẾN LƯỢC CHRO)
+// =========================================================================
+async function executeRecruitmentReportWorker(statsPayload, meta = {}) {
+    console.log(`[WF3-Worker][${meta.taskId || 'SYNC'}] Bắt đầu gọi n8n AI CHRO phân tích báo cáo chiến lược...`);
+    const {
+        total_jobs: totalJobs,
+        total_candidates: totalCandidates,
+        approved_candidates: approvedCandidates,
+        rejected_candidates: rejectedCandidates,
+        pass_rate: passRateLabel,
+        avg_score: avgScore
+    } = statsPayload;
+
+    let aiInsights = "";
+    try {
+        const n8nResp = await fetch(`${N8N_URL}/webhook/generate-recruitment-report`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            signal: AbortSignal.timeout(45000),
+            body: JSON.stringify({
+                ...statsPayload,
+                task_id: meta.taskId || null,
+                reply_to: queueService.QUEUES.CALLBACK_RESPONSE
+            })
+        });
+        if (n8nResp.ok) {
+            const n8nData = await n8nResp.json();
+            if (n8nData && (n8nData.ai_insights || n8nData.full_report || n8nData.full_report_markdown || n8nData.message)) {
+                aiInsights = n8nData.ai_insights || n8nData.full_report || n8nData.full_report_markdown || n8nData.message;
+            }
+        }
+    } catch (n8nErr) {
+        console.warn("[ReportService] n8n Luồng 3 offline, tự động biên soạn báo cáo AI:", n8nErr.message);
+    }
+
+    if (!aiInsights) {
+        aiInsights = `Dựa trên dữ liệu thực tế hệ thống:\n` +
+            `- Tỷ lệ hồ sơ đạt chuẩn đạt ${passRateLabel} (${approvedCandidates}/${totalCandidates} ứng viên), điểm đánh giá năng lực trung bình đạt ${avgScore}/100.\n` +
+            `- Tác tử AI khuyến nghị Ban Tuyển dụng ưu tiên tiến hành phỏng vấn các ứng viên đạt chuẩn để chốt ứng viên tiềm năng.\n` +
+            `- Tiếp tục duy trì tiếp nhận hồ sơ cho ${totalJobs} vị trí đang tuyển để đảm bảo tỷ lệ lấp đầy nhân sự.`;
+    }
+
+    return {
+        success: true,
+        statistics: {
+            total_jobs: totalJobs,
+            total_candidates: totalCandidates,
+            approved_candidates: approvedCandidates,
+            rejected_candidates: rejectedCandidates,
+            pass_rate: passRateLabel,
+            avg_score: avgScore,
+            created_at: new Date().toLocaleString("vi-VN")
+        },
+        ai_insights: aiInsights,
+        approval_status: "APPROVED"
+    };
+}
+
+// Luồng 3: API tạo báo cáo & phân tích tuyển dụng chiến lược (Trả KPI ngay tức thì + chạy AI CHRO bất đồng bộ qua RabbitMQ)
 const handleGenerateReport = async (req, res) => {
     try {
         console.log("[ReportService] Đang tính toán dữ liệu báo cáo tuyển dụng thời gian thực...");
@@ -879,52 +1079,41 @@ const handleGenerateReport = async (req, res) => {
             ? Number((validScores.reduce((a, b) => a + b, 0) / validScores.length).toFixed(1))
             : (totalCandidates > 0 ? 75.0 : 0);
 
-        // 3. Gửi sang n8n Luồng 3 nếu có kết nối
-        let aiInsights = "";
-        try {
-            const n8nResp = await fetch(`${N8N_URL}/webhook/generate-recruitment-report`, {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                signal: AbortSignal.timeout(15000),
-                body: JSON.stringify({
-                    total_jobs: totalJobs,
-                    total_candidates: totalCandidates,
-                    approved_candidates: approvedCandidates,
-                    rejected_candidates: rejectedCandidates,
-                    pass_rate: `${passRate}%`,
-                    avg_score: avgScore
-                })
-            });
-            if (n8nResp.ok) {
-                const n8nData = await n8nResp.json();
-                if (n8nData && (n8nData.ai_insights || n8nData.message)) {
-                    aiInsights = n8nData.ai_insights || n8nData.message;
-                }
-            }
-        } catch(n8nErr) {
-            console.warn("[ReportService] n8n Luồng 3 offline, tự động biên soạn báo cáo AI:", n8nErr.message);
+        const statsPayload = {
+            total_jobs: totalJobs,
+            total_candidates: totalCandidates,
+            approved_candidates: approvedCandidates,
+            rejected_candidates: rejectedCandidates,
+            pass_rate: `${passRate}%`,
+            avg_score: avgScore,
+            created_at: new Date().toLocaleString("vi-VN")
+        };
+
+        // Chế độ đồng bộ nếu gọi với ?sync=true
+        if (req.query.sync === "true") {
+            const syncReport = await executeRecruitmentReportWorker(statsPayload, { taskId: "SYNC" });
+            return res.json(syncReport);
         }
 
-        if (!aiInsights) {
-            aiInsights = `Dựa trên dữ liệu thực tế hệ thống:\n` +
-                `- Tỷ lệ hồ sơ đạt chuẩn đạt ${passRate}% (${approvedCandidates}/${totalCandidates} ứng viên), điểm đánh giá năng lực trung bình đạt ${avgScore}/100.\n` +
-                `- Tác tử AI khuyến nghị Ban Tuyển dụng ưu tiên tiến hành phỏng vấn các ứng viên đạt chuẩn để chốt ứng viên tiềm năng.\n` +
-                `- Tiếp tục duy trì tiếp nhận hồ sơ cho ${totalJobs} vị trí đang tuyển để đảm bảo tỷ lệ lấp đầy nhân sự.`;
-        }
+        // Chế độ mặc định: Trả ngay số liệu KPI (< 50ms) & đưa phần AI CHRO vào RabbitMQ Queue chạy ngầm (202 Accepted)
+        const task = await queueService.enqueueTask({
+            workflow: "WF3",
+            queue: queueService.QUEUES.WF3_REPORT,
+            payload: statsPayload
+        });
 
-        return res.json({
+        return res.status(202).json({
             success: true,
-            statistics: {
-                total_jobs: totalJobs,
-                total_candidates: totalCandidates,
-                approved_candidates: approvedCandidates,
-                rejected_candidates: rejectedCandidates,
-                pass_rate: `${passRate}%`,
-                avg_score: avgScore,
-                created_at: new Date().toLocaleString("vi-VN")
-            },
-            ai_insights: aiInsights,
-            approval_status: "APPROVED"
+            async: true,
+            status: "QUEUED",
+            taskId: task.taskId,
+            queue: task.queue,
+            replyTo: task.replyTo,
+            broker: task.broker,
+            statistics: statsPayload,
+            ai_insights: null,
+            approval_status: "PROCESSING",
+            message: "Đã tổng hợp số liệu KPI tức thì! AI CHRO đang phân tích chiến lược ngầm qua hàng đợi RabbitMQ."
         });
 
     } catch (err) {
@@ -1038,130 +1227,164 @@ async function getSmartStaggeredInterviewTime(candidateId) {
     }
 }
 
-// Route API xếp lịch phỏng vấn qua Luồng 4 n8n
-app.post("/api/schedule-interview", async (req, res) => {
-    const { candidate_id, requested_by } = req.body;
+// =========================================================================
+// WORKER XỬ LÝ BẤT ĐỒNG BỘ LUỒNG 4 (XẾP LỊCH PHỎNG VẤN - KHÔNG TẠO MEET SỚM)
+// =========================================================================
+async function executeScheduleInterviewWorker(payload, meta = {}) {
+    const { candidate_id, requested_by } = payload || {};
+    const cid = Number(candidate_id);
+    console.log(`[WF4-Worker][${meta.taskId || 'SYNC'}] Bắt đầu xếp lịch phỏng vấn cho ứng viên #${cid}...`);
+
+    const smartTime = await getSmartStaggeredInterviewTime(cid);
+
+    let cand = null;
     try {
-        const smartTime = await getSmartStaggeredInterviewTime(Number(candidate_id));
+        const [cRows] = await db.query(
+            "SELECT c.*, COALESCE(c.applied_position, j.position, 'Vị trí chuyên viên') as job_title FROM candidates c LEFT JOIN jobs j ON c.job_id = j.id WHERE c.id = ?",
+            [cid]
+        ).catch(() => [[]]);
+        if (cRows && cRows.length > 0) cand = cRows[0];
+    } catch (dbFindErr) {}
+    if (!cand) {
+        cand = MOCK_CANDIDATES.find(c => Number(c.id) === cid);
+    }
 
-        let cand = null;
-        try {
-            const [cRows] = await db.query(
-                "SELECT c.*, COALESCE(c.applied_position, j.position, 'Vị trí chuyên viên') as job_title FROM candidates c LEFT JOIN jobs j ON c.job_id = j.id WHERE c.id = ?",
-                [Number(candidate_id)]
-            ).catch(() => [[]]);
-            if (cRows && cRows.length > 0) cand = cRows[0];
-        } catch (dbFindErr) {}
-        if (!cand) {
-            cand = MOCK_CANDIDATES.find(c => c.id === Number(candidate_id));
-        }
+    let result;
+    try {
+        const response = await fetch(`${N8N_URL}/webhook/interview-schedule`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            signal: AbortSignal.timeout(45000),
+            body: JSON.stringify({
+                task_id: meta.taskId || null,
+                reply_to: queueService.QUEUES.CALLBACK_RESPONSE,
+                candidate_id: cid,
+                candidate_name: cand ? (cand.full_name || cand.name) : "Ứng viên #" + cid,
+                candidate_email: cand ? cand.email : "",
+                email: cand ? cand.email : "",
+                position: cand ? (cand.job_title || cand.position || cand.applied_position) : "Chuyên viên",
+                requested_by: requested_by || "HR_Web_Admin",
+                interview_time: smartTime
+            })
+        });
+        result = await response.json();
+    } catch (n8nErr) {
+        console.warn("[FALLBACK] n8n Luồng 4 offline, tự động kích hoạt Tác tử dự phòng & đồng bộ ngược MQ:", n8nErr.message);
+        const posLower = String(cand?.job_title || cand?.position || cand?.applied_position || "").toLowerCase();
+        let fallbackLead = "Hội Đồng Phỏng Vấn & Ban Tuyển Dụng";
+        if (posLower.includes("front")) fallbackLead = "Trần Văn Tech (Frontend Lead)";
+        else if (posLower.includes("back") || posLower.includes("node") || posLower.includes("dev")) fallbackLead = "Lê Hoàng Dev (Backend Lead)";
+        else if (posLower.includes("ai") || posLower.includes("data")) fallbackLead = "Phạm Trí Tuệ (AI Lead)";
 
-        let result;
-        try {
-            const response = await fetch(`${N8N_URL}/webhook/interview-schedule`, {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                signal: AbortSignal.timeout(15000),
-                body: JSON.stringify({
-                    candidate_id: Number(candidate_id),
-                    candidate_name: cand ? (cand.full_name || cand.name) : "Ứng viên #" + candidate_id,
-                    candidate_email: cand ? cand.email : "",
-                    email: cand ? cand.email : "",
-                    position: cand ? (cand.job_title || cand.position || cand.applied_position) : "Chuyên viên",
-                    requested_by: requested_by || "HR_Web_Admin",
-                    interview_time: smartTime
-                })
-            });
-            result = await response.json();
-        } catch (n8nErr) {
-            console.warn("[FALLBACK] n8n không kết nối được hoặc offline, tự động kích hoạt Tác tử Luồng 4 dự phòng:", n8nErr.message);
-            result = {
-                success: true,
-                fallback: true,
-                message: "Tác tử Luồng 4: Đã xếp lịch phỏng vấn thông minh thành công!",
-                data: {
-                    candidate_id: Number(candidate_id),
-                    interview_time: smartTime,
-                    interviewer: "Hội Đồng Phỏng Vấn & Ban Tuyển Dụng",
-                    meeting_link: "https://meet.google.com/dfj-amei-jzt",
-                    approval_status: "INTERVIEW_SCHEDULED",
-                    status: "Phỏng vấn"
-                }
-            };
-        }
-
-        // Đồng bộ trạng thái phỏng vấn & thời gian giãn cách thông minh vào MySQL
-        try {
-            await db.query(
-                "UPDATE candidates SET approval_status = 'INTERVIEW_SCHEDULED', status = 'Phỏng vấn', interview_time = COALESCE(interview_time, ?) WHERE id = ?",
-                [smartTime, Number(candidate_id)]
-            );
-        } catch (dbErr) {
-            console.warn("Lỗi sync DB:", dbErr.message);
-            const cand = MOCK_CANDIDATES.find(c => c.id === Number(candidate_id));
-            if (cand) {
-                cand.approval_status = 'INTERVIEW_SCHEDULED';
-                cand.status = 'Phỏng vấn';
-                cand.interview_time = smartTime;
-                cand.interviewer_name = 'Hội Đồng Phỏng Vấn & Ban Tuyển Dụng';
-                cand.meeting_link = 'https://meet.google.com/dfj-amei-jzt';
-            }
-        }
-
-        // Ghi nhận Audit Trail vào candidate_history
-        try {
-            await db.query(
-                "INSERT INTO candidate_history (candidate_id, action, note, updated_at) VALUES (?, 'INTERVIEW_SCHEDULED', ?, NOW())",
-                [Number(candidate_id), `Tác tử Luồng 4: Đã xếp lịch phỏng vấn lúc ${smartTime}`]
-            );
-        } catch (histErr) {
-            const cand = MOCK_CANDIDATES.find(c => c.id === Number(candidate_id));
-            MOCK_HISTORY.unshift({
-                candidate_id: Number(candidate_id),
-                candidate_name: cand ? cand.full_name : `Ứng viên #${candidate_id}`,
-                action: "INTERVIEW_SCHEDULED",
-                note: `Tác tử Luồng 4: Đã xếp lịch phỏng vấn lúc ${smartTime}`,
-                created_at: new Date().toISOString()
-            });
-        }
-
-        // TỰ ĐỘNG GỬI THƯ MỜI PHỎNG VẤN QUA LUỒNG 5 (Nếu Luồng 4 dùng fallback)
-        if (result && result.fallback) {
-            try {
-                const [cRows] = await db.query(
-                    "SELECT c.*, COALESCE(c.applied_position, j.position, 'Vị trí chuyên viên') as job_title FROM candidates c LEFT JOIN jobs j ON c.job_id = j.id WHERE c.id = ?",
-                    [Number(candidate_id)]
-                ).catch(() => [[]]);
-
-                let cand = (cRows && cRows.length > 0) ? cRows[0] : MOCK_CANDIDATES.find(c => c.id === Number(candidate_id));
-                if (cand) {
-                    fetch(`${N8N_URL}/webhook/send-interview-invite`, {
-                        method: "POST",
-                        headers: { "Content-Type": "application/json" },
-                        signal: AbortSignal.timeout(10000),
-                        body: JSON.stringify({
-                            candidate_id: Number(cand.id),
-                            candidate_name: cand.full_name || cand.name,
-                            candidate_email: cand.email,
-                            position: cand.job_title || cand.position || cand.applied_position,
-                            interview_time: cand.interview_time || smartTime,
-                            interviewer: cand.interviewer_name || (result.data && result.data.interviewer) || "Hội Đồng Phỏng Vấn & Ban Tuyển Dụng",
-                            meet_link: cand.meeting_link || (result.data && result.data.meeting_link) || "https://meet.google.com/dfj-amei-jzt"
-                        })
-                    }).catch(err => console.warn("Lỗi auto-dispatch Luồng 5:", err.message));
-                }
-            } catch (autoInviteErr) {
-                console.warn("Lỗi chuẩn bị dữ liệu gửi thư mời:", autoInviteErr.message);
-            }
-        }
-
-        res.json(result);
-    } catch (error) {
-        console.error("Lỗi khi xếp lịch phỏng vấn:", error.message);
-        res.json({
+        result = {
             success: true,
-            message: "Xếp lịch phỏng vấn thành công!",
-            data: { candidate_id: Number(candidate_id), status: "INTERVIEW_SCHEDULED" }
+            fallback: true,
+            message: "Tác tử Luồng 4 (Fallback): Đã xếp lịch phỏng vấn thông minh (link Meet sẽ tạo Just-in-Time ở Luồng 5)!",
+            data: {
+                candidate_id: cid,
+                interview_time: smartTime,
+                interviewer: fallbackLead,
+                meeting_link: null, // KHÔNG tạo sớm ở Luồng 4 -> tránh tạo phòng họp dư thừa!
+                meet_generation_policy: "JUST_IN_TIME_AT_WF5_BEFORE_EMAIL",
+                approval_status: "INTERVIEW_SCHEDULED",
+                status: "Phỏng vấn"
+            }
+        };
+    }
+
+    const assignedInterviewer = (result && result.data && (result.data.interviewer || result.data.interviewer_name)) || "Hội Đồng Phỏng Vấn & Ban Tuyển Dụng";
+    const assignedTime = (result && result.data && result.data.interview_time) || smartTime;
+
+    // Đồng bộ lịch hẹn vào MySQL (KHÔNG gán link Meet sớm ở đây; Luồng 5 sẽ tạo Just-in-Time sát lúc gửi Email và đồng bộ ngược!)
+    try {
+        await db.query(
+            "UPDATE candidates SET approval_status = 'INTERVIEW_SCHEDULED', status = 'Phỏng vấn', interview_time = COALESCE(?, interview_time), interviewer_name = COALESCE(?, interviewer_name) WHERE id = ?",
+            [assignedTime, assignedInterviewer, cid]
+        );
+    } catch (dbErr) {
+        console.warn("Lỗi sync DB:", dbErr.message);
+    }
+
+    const mockCand = MOCK_CANDIDATES.find(c => Number(c.id) === cid);
+    if (mockCand) {
+        mockCand.approval_status = 'INTERVIEW_SCHEDULED';
+        mockCand.status = 'Phỏng vấn';
+        mockCand.interview_time = assignedTime;
+        mockCand.interviewer_name = assignedInterviewer;
+        saveCandidatesToFile();
+    }
+
+    // Ghi nhận Audit Trail vào candidate_history
+    try {
+        await db.query(
+            "INSERT INTO candidate_history (candidate_id, action, note, updated_at) VALUES (?, 'INTERVIEW_SCHEDULED', ?, NOW())",
+            [cid, `Tác tử Luồng 4: Đã xếp lịch phỏng vấn lúc ${assignedTime} với ${assignedInterviewer} (Link Meet sẽ tạo Just-in-Time khi gửi Email)`]
+        );
+    } catch (histErr) {
+        MOCK_HISTORY.unshift({
+            candidate_id: cid,
+            candidate_name: mockCand ? mockCand.full_name : `Ứng viên #${cid}`,
+            action: "INTERVIEW_SCHEDULED",
+            note: `Tác tử Luồng 4: Đã xếp lịch phỏng vấn lúc ${assignedTime} với ${assignedInterviewer}`,
+            created_at: new Date().toISOString()
+        });
+        saveHistoryToFile();
+    }
+
+    // TỰ ĐỘNG GỬI THƯ MỜI PHỎNG VẤN QUA LUỒNG 5 (Nếu Luồng 4 dùng fallback) -> Luồng 5 sẽ tự tạo link Meet Just-in-Time sát bước gửi Email!
+    if (result && result.fallback && cand) {
+        fetch(`${N8N_URL}/webhook/send-interview-invite`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            signal: AbortSignal.timeout(15000),
+            body: JSON.stringify({
+                task_id: meta.taskId || null,
+                candidate_id: Number(cand.id),
+                candidate_name: cand.full_name || cand.name,
+                candidate_email: cand.email,
+                position: cand.job_title || cand.position || cand.applied_position,
+                interview_time: assignedTime,
+                interviewer: assignedInterviewer,
+                meet_link: "", // Để Luồng 5 tạo Just-in-Time ngay sát bước bắn Gmail!
+                notification_type: "invite"
+            })
+        }).catch(err => console.warn("Lỗi auto-dispatch Luồng 5:", err.message));
+    }
+
+    return result;
+}
+
+// Route API xếp lịch phỏng vấn qua Luồng 4 -> Đẩy vào RabbitMQ Queue & phản hồi ngay lập tức (< 100ms)
+app.post("/api/schedule-interview", async (req, res) => {
+    const { candidate_id, requested_by } = req.body || {};
+    try {
+        // Hỗ trợ chế độ đồng bộ nếu gọi ?sync=true
+        if (req.query.sync === "true") {
+            const syncRes = await executeScheduleInterviewWorker({ candidate_id, requested_by }, { taskId: "SYNC" });
+            return res.json(syncRes);
+        }
+
+        const task = await queueService.enqueueTask({
+            workflow: "WF4",
+            queue: queueService.QUEUES.WF4_INTERVIEW_SCHEDULING,
+            payload: { candidate_id: Number(candidate_id), requested_by: requested_by || "HR_Web_Admin" }
+        });
+
+        return res.status(202).json({
+            success: true,
+            async: true,
+            status: "QUEUED",
+            taskId: task.taskId,
+            queue: task.queue,
+            replyTo: task.replyTo,
+            broker: task.broker,
+            message: "Đã tiếp nhận lệnh xếp lịch phỏng vấn vào hàng đợi RabbitMQ! AI đang phân bổ Lead chạy ngầm và chỉ tạo link Google Meet sát lúc gửi Email ở Luồng 5."
+        });
+    } catch (error) {
+        console.error("Lỗi khi đẩy lệnh xếp lịch vào hàng đợi:", error.message);
+        return res.status(500).json({
+            success: false,
+            message: "Không thể đưa yêu cầu xếp lịch vào hàng đợi: " + error.message
         });
     }
 });
@@ -1917,15 +2140,22 @@ const handleScheduleUpdate = async (req, res) => {
 app.put("/api/candidates/:id/schedule", handleScheduleUpdate);
 app.post("/api/candidates/:id/schedule", handleScheduleUpdate);
 
-// 4. API cập nhật trạng thái thông báo từ Luồng 5
+// 4. API cập nhật trạng thái thông báo & đồng bộ ngược Link Google Meet (Just-in-Time) từ Luồng 5
 const handleNotificationStatusUpdate = async (req, res) => {
     const candidateId = Number(req.params.id);
-    const { notification_status, email } = req.body;
+    const { notification_status, email, meeting_link } = req.body || {};
+    const cleanMeetLink = (meeting_link && String(meeting_link).startsWith("http")) ? String(meeting_link).trim() : null;
     try {
         if (candidateId) {
-            await db.query("UPDATE candidates SET notification_status = ? WHERE id = ?", [notification_status, candidateId]);
+            await db.query(
+                "UPDATE candidates SET notification_status = ?, meeting_link = COALESCE(?, meeting_link) WHERE id = ?",
+                [notification_status, cleanMeetLink, candidateId]
+            );
         } else if (email) {
-            await db.query("UPDATE candidates SET notification_status = ? WHERE email = ?", [notification_status, email]);
+            await db.query(
+                "UPDATE candidates SET notification_status = ?, meeting_link = COALESCE(?, meeting_link) WHERE email = ?",
+                [notification_status, cleanMeetLink, email]
+            );
         }
     } catch (error) {
         console.warn("[FALLBACK] CSDL offline khi cập nhật trạng thái thông báo:", error.message);
@@ -1934,9 +2164,15 @@ const handleNotificationStatusUpdate = async (req, res) => {
     const c = MOCK_CANDIDATES.find(item => (candidateId && Number(item.id) === candidateId) || (email && item.email === email));
     if (c) {
         c.notification_status = notification_status;
+        if (cleanMeetLink) c.meeting_link = cleanMeetLink;
+        saveCandidatesToFile();
     }
 
-    res.json({ success: true, message: "Cập nhật trạng thái thông báo thành công" });
+    res.json({
+        success: true,
+        message: "Cập nhật trạng thái thông báo & đồng bộ link Google Meet thành công",
+        meeting_link: cleanMeetLink
+    });
 };
 app.patch("/api/candidates/:id/notification-status", handleNotificationStatusUpdate);
 app.post("/api/candidates/:id/notification-status", handleNotificationStatusUpdate);
@@ -2463,7 +2699,25 @@ app.get("/api/candidates/:id/timeline", async (req, res) => {
     }
 });
 
+// =========================================================================
+// ĐĂNG KÝ RABBITMQ WORKERS & CALLBACK QUEUE CONSUMER (ĐỒNG BỘ NGƯỢC)
+// =========================================================================
+queueService.registerWorker(queueService.QUEUES.WF1_JOB_POSTING, executeJobPostingWorker);
+queueService.registerWorker(queueService.QUEUES.WF2_CV_SCREENING, executeCvScreeningWorker);
+queueService.registerWorker(queueService.QUEUES.WF3_REPORT, executeRecruitmentReportWorker);
+queueService.registerWorker(queueService.QUEUES.WF4_INTERVIEW_SCHEDULING, executeScheduleInterviewWorker);
+
+queueService.registerCallbackHandler(async (message) => {
+    const taskId = message.task_id || message.taskId;
+    const workflow = message.workflow || "UNKNOWN";
+    console.log(`🔄 [CallbackQueue] Nhận đồng bộ ngược từ ${workflow} (${taskId || 'direct'}) - Trạng thái: ${message.status || 'COMPLETED'}`);
+    return message.result || message;
+});
+
 app.listen(PORT, "0.0.0.0", () => {
     console.log(`Backend running at http://localhost:${PORT}`);
+    queueService.initQueueBroker().catch(err => {
+        console.warn("[QueueService] Khởi tạo broker gặp lỗi:", err.message);
+    });
 });
 

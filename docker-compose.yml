@@ -17,6 +17,21 @@ services:
     networks:
       - recruitment-network
 
+  rabbitmq:
+    image: rabbitmq:3-management
+    container_name: rabbitmq-recruitment
+    restart: always
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    environment:
+      RABBITMQ_DEFAULT_USER: recruitment
+      RABBITMQ_DEFAULT_PASS: recruitment123
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq
+    networks:
+      - recruitment-network
+
   n8n:
     image: docker.n8n.io/n8nio/n8n
     container_name: n8n
@@ -28,6 +43,8 @@ services:
       - N8N_PORT=5678
       - N8N_PROTOCOL=http
       - WEBHOOK_URL=http://localhost:5678/
+      - RABBITMQ_HOST=rabbitmq
+      - RABBITMQ_PORT=5672
     volumes:
       - n8n_data:/home/node/.n8n
     dns:
@@ -37,12 +54,13 @@ services:
       - recruitment-network
     depends_on:
       - mysql-recruitment
+      - rabbitmq
 
 volumes:
   mysql_data:
+  rabbitmq_data:
   n8n_data:
 
 networks:
   recruitment-network:
     driver: bridge
-

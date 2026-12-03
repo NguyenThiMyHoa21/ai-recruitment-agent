@@ -20,7 +20,26 @@
     },
     {
       "parameters": {
-        "jsCode": "const body = $input.first().json.body || $input.first().json;\nconst candidateId = body.candidate_id || body.id;\n\nif (!candidateId) {\n  throw new Error(\"Thiếu candidate_id hợp lệ!\");\n}\n\nreturn [{\n  json: {\n    candidate_id: Number(candidateId),\n    requested_by: body.requested_by || \"HR_Web_Admin\",\n    requested_at: new Date().toISOString()\n  }\n}];"
+        "queue": "wf4.interview_scheduling.request",
+        "options": {
+          "jsonParseBody": true,
+          "acknowledge": "executionFinishesSuccessfully",
+          "durable": true
+        }
+      },
+      "type": "n8n-nodes-base.rabbitmqTrigger",
+      "typeVersion": 1,
+      "position": [
+        -1100,
+        320
+      ],
+      "id": "wf4-node-1b-rabbitmq-trigger",
+      "name": "Step 1B: RabbitMQ Queue Consumer",
+      "continueOnFail": true
+    },
+    {
+      "parameters": {
+        "jsCode": "const raw = $input.first().json;\nlet envelope = raw.body || raw.content || raw;\nif (typeof envelope === 'string') {\n  try { envelope = JSON.parse(envelope); } catch (e) { envelope = {}; }\n}\nconst body = envelope.payload || envelope;\nconst candidateId = body.candidate_id || body.id;\n\nif (!candidateId) {\n  throw new Error(\"Thiếu candidate_id hợp lệ!\");\n}\n\nreturn [{\n  json: {\n    task_id: envelope.task_id || body.task_id || null,\n    reply_to: envelope.reply_to || body.reply_to || \"recruitment.callback.response\",\n    candidate_id: Number(candidateId),\n    interview_time: body.interview_time || null,\n    requested_by: body.requested_by || \"HR_Web_Admin\",\n    requested_at: new Date().toISOString()\n  }\n}];"
       },
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -63,7 +82,7 @@
     },
     {
       "parameters": {
-        "jsCode": "const candRes = $('Step 3: Fetch Candidate API').first().json;\nconst candidate = candRes.candidate || candRes.data || candRes;\nconst leadsRes = $input.first().json;\nconst interviewers = leadsRes.interviewers || leadsRes.data || [];\n\nconst pos = (candidate.applied_position || candidate.position || \"\").toLowerCase();\nconst score = candidate.match_score || 80;\n\nreturn [{\n  json: {\n    candidate_id: candidate.id,\n    full_name: candidate.full_name || candidate.name,\n    email: candidate.email,\n    position: candidate.applied_position || candidate.position || \"Kỹ sư phần mềm\",\n    match_score: score,\n    cv_content: candidate.cv_content || \"\",\n    available_interviewers: interviewers,\n    prompt: `Bạn là Tác tử Điều phối Tuyển dụng ATS Cấp Cao (Autonomous ATS Scheduling Coordinator).\nỨng viên: ${candidate.full_name || candidate.name}\nVị trí: ${candidate.applied_position || candidate.position}\nĐiểm CV: ${score}/100\nDựa vào danh sách người phỏng vấn được cung cấp, hãy:\n1. Chọn Lead phỏng vấn phù hợp nhất với domain vị trí ứng tuyển.\n2. Kiểm tra xung đột lịch và phân bổ 1 khung giờ tối ưu (09:30:00 hoặc 14:30:00).\n3. Đề xuất 3 chủ đề kỹ thuật trọng tâm cần kiểm tra trong buổi phỏng vấn.\n4. Tạo đường dẫn Google Meet trực tuyến hợp lệ.`\n  }\n}];"
+        "jsCode": "const val = $('Step 2: Validate Input').first().json;\nconst candRes = $('Step 3: Fetch Candidate API').first().json;\nconst candidate = candRes.candidate || candRes.data || candRes;\nconst leadsRes = $input.first().json;\nconst interviewers = leadsRes.interviewers || leadsRes.data || [];\n\nconst score = candidate.match_score || 80;\n\nreturn [{\n  json: {\n    task_id: val.task_id || null,\n    reply_to: val.reply_to || \"recruitment.callback.response\",\n    requested_interview_time: val.interview_time || null,\n    candidate_id: candidate.id || val.candidate_id,\n    full_name: candidate.full_name || candidate.name,\n    email: candidate.email,\n    position: candidate.applied_position || candidate.position || \"Kỹ sư phần mềm\",\n    match_score: score,\n    cv_content: candidate.cv_content || \"\",\n    available_interviewers: interviewers,\n    prompt: `Bạn là Tác tử Điều phối Tuyển dụng ATS Cấp Cao (Autonomous ATS Scheduling Coordinator).\nỨng viên: ${candidate.full_name || candidate.name}\nVị trí: ${candidate.applied_position || candidate.position}\nĐiểm CV: ${score}/100\nDựa vào danh sách người phỏng vấn được cung cấp, hãy:\n1. Chọn Lead phỏng vấn phù hợp nhất với domain vị trí ứng tuyển.\n2. Kiểm tra xung đột lịch và phân bổ 1 khung giờ tối ưu (09:30:00 hoặc 14:30:00).\n3. Đề xuất 3 chủ đề kỹ thuật trọng tâm cần kiểm tra trong buổi phỏng vấn.\nLƯU Ý KIẾN TRÚC: KHÔNG tạo đường dẫn Google Meet ở bước này để tránh tạo phòng họp dư thừa; link Google Meet sẽ được tạo Just-in-Time ở Luồng 5 ngay sát bước gửi Email mời chính thức.`\n  }\n}];"
       },
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -79,7 +98,7 @@
         "promptType": "define",
         "text": "={{ $json.prompt }}",
         "options": {
-          "systemMessage": "Bạn là Tác tử Điều phối Tuyển dụng ATS Chuyên nghiệp (Autonomous ATS Scheduling Coordinator). Luôn sử dụng các Tools được cấp để kiểm tra xung đột lịch, sinh link phòng họp và phân bổ chủ đề kỹ thuật trọng tâm."
+          "systemMessage": "Bạn là Tác tử Điều phối Tuyển dụng ATS Chuyên nghiệp (Autonomous ATS Scheduling Coordinator). Sử dụng các Tools được cấp để kiểm tra xung đột lịch và phân bổ chủ đề kỹ thuật trọng tâm. Không tạo phòng họp Google Meet trước khi lịch được xác nhận và chuẩn bị gửi Email ở Luồng 5."
         }
       },
       "type": "@n8n/n8n-nodes-langchain.agent",
@@ -89,7 +108,8 @@
         100
       ],
       "id": "wf4-ai-agent",
-      "name": "Step 6: AI Agent - Scheduling Coordinator"
+      "name": "Step 6: AI Agent - Scheduling Coordinator",
+      "continueOnFail": true
     },
     {
       "parameters": {
@@ -122,21 +142,6 @@
     },
     {
       "parameters": {
-        "name": "generate_meeting_room",
-        "description": "Tạo đường dẫn phòng họp Google Meet trực tuyến chuẩn định dạng https://meet.google.com/xxx-xxxx-xxx",
-        "jsCode": "const chars = \"abcdefghijklmnopqrstuvwxyz\";\nconst randStr = (len) => Array.from({length: len}, () => chars[Math.floor(Math.random() * chars.length)]).join(\"\");\nconst meetId = `${randStr(3)}-${randStr(4)}-${randStr(3)}`;\nreturn `https://meet.google.com/${meetId}`;"
-      },
-      "type": "@n8n/n8n-nodes-langchain.toolCode",
-      "typeVersion": 1.1,
-      "position": [
-        220,
-        320
-      ],
-      "id": "wf4-tool-meet",
-      "name": "Tool: Google Meet Room Generator"
-    },
-    {
-      "parameters": {
         "name": "suggest_focus_topics",
         "description": "Gợi ý các chủ đề kỹ thuật trọng tâm cần kiểm tra dựa trên kỹ năng ứng viên",
         "jsCode": "return JSON.stringify([\n  \"Kiến trúc Hệ thống & Khả năng mở rộng (System Scalability)\",\n  \"Tối ưu hóa Database & Xử lý Transaction an toàn\",\n  \"Tư duy giải quyết sự cố thực tế & Tự động hóa quy trình CI/CD\"\n]);"
@@ -165,7 +170,7 @@
     },
     {
       "parameters": {
-        "jsCode": "const prev = $('Step 5: Context Preparation').first().json;\nlet webhookTime = null;\ntry {\n  webhookTime = $('Step 1: Webhook Trigger').first().json.body.interview_time;\n} catch(e) {}\n\nconst now = new Date();\nnow.setDate(now.getDate() + 1);\nif (now.getDay() === 0) now.setDate(now.getDate() + 1);\nconst pad = (n) => String(n).padStart(2, '0');\nconst defaultDate = `${now.getFullYear()}-${pad(now.getMonth()+1)}-${pad(now.getDate())}`;\n\nlet finalTime = `${defaultDate} 09:30:00`;\nif (webhookTime) {\n  const parsed = new Date(webhookTime);\n  if (!isNaN(parsed.getTime()) && parsed > new Date()) {\n    finalTime = webhookTime;\n  }\n}\n\nconst pos = (prev.position || \"\").toLowerCase();\nlet assignedLead = { name: \"Nguyễn HR Lead\", role: \"HR Manager\", email: \"hr@company.com\" };\nif (pos.includes(\"front\")) {\n  assignedLead = { name: \"Trần Văn Tech\", role: \"Frontend Lead\", email: \"techlead.fe@company.com\" };\n} else if (pos.includes(\"back\") || pos.includes(\"node\") || pos.includes(\"dev\")) {\n  assignedLead = { name: \"Lê Hoàng Dev\", role: \"Backend Lead\", email: \"techlead.be@company.com\" };\n} else if (pos.includes(\"ai\") || pos.includes(\"data\")) {\n  assignedLead = { name: \"Phạm Trí Tuệ\", role: \"AI Lead\", email: \"ai.lead@company.com\" };\n}\n\nreturn [{\n  json: {\n    candidate_id: prev.candidate_id,\n    full_name: prev.full_name,\n    email: prev.email,\n    position: prev.position,\n    interview_time: finalTime,\n    interviewer_name: assignedLead.name,\n    interviewer_email: assignedLead.email,\n    interviewer_role: assignedLead.role,\n    meeting_link: \"https://meet.google.com/rec-meet-vku\",\n    focus_topics: \"Kiến trúc hệ thống, Khả năng chịu tải, Xử lý transaction SQL\",\n    ai_reason: \"AI Agent đã đánh giá năng lực hồ sơ và tự động xếp lịch với Lead chuyên môn tương ứng.\",\n    confidence_score: 0.95\n  }\n}];"
+        "jsCode": "const prev = $('Step 5: Context Preparation').first().json;\nconst aiInput = $input.first().json || {};\nconst aiOutputText = String(aiInput.output || aiInput.text || \"\").trim();\nconst fallbackUsed = aiOutputText.length < 20;\n\nlet webhookTime = prev.requested_interview_time || null;\ntry {\n  if (!webhookTime) webhookTime = $('Step 1: Webhook Trigger').first().json.body.interview_time;\n} catch(e) {}\n\nconst now = new Date();\nnow.setDate(now.getDate() + 1);\nif (now.getDay() === 0) now.setDate(now.getDate() + 1);\nconst pad = (n) => String(n).padStart(2, '0');\nconst defaultDate = `${now.getFullYear()}-${pad(now.getMonth()+1)}-${pad(now.getDate())}`;\n\nlet finalTime = `${defaultDate} 09:30:00`;\nif (webhookTime) {\n  const parsed = new Date(webhookTime);\n  if (!isNaN(parsed.getTime()) && parsed > new Date()) {\n    finalTime = webhookTime;\n  }\n}\n\nconst pos = (prev.position || \"\").toLowerCase();\nlet assignedLead = { name: \"Nguyễn HR Lead\", role: \"HR Manager\", email: \"hr@company.com\" };\nif (pos.includes(\"front\")) {\n  assignedLead = { name: \"Trần Văn Tech\", role: \"Frontend Lead\", email: \"techlead.fe@company.com\" };\n} else if (pos.includes(\"back\") || pos.includes(\"node\") || pos.includes(\"dev\")) {\n  assignedLead = { name: \"Lê Hoàng Dev\", role: \"Backend Lead\", email: \"techlead.be@company.com\" };\n} else if (pos.includes(\"ai\") || pos.includes(\"data\")) {\n  assignedLead = { name: \"Phạm Trí Tuệ\", role: \"AI Lead\", email: \"ai.lead@company.com\" };\n}\n\nreturn [{\n  json: {\n    task_id: prev.task_id || null,\n    reply_to: prev.reply_to || \"recruitment.callback.response\",\n    workflow: \"WF4\",\n    candidate_id: prev.candidate_id,\n    full_name: prev.full_name,\n    email: prev.email,\n    position: prev.position,\n    interview_time: finalTime,\n    interviewer_name: assignedLead.name,\n    interviewer_email: assignedLead.email,\n    interviewer_role: assignedLead.role,\n    // KHÔNG tạo link Google Meet sớm ở Luồng 4 -> Sẽ tạo Just-in-Time ở Luồng 5 sát bước gửi Email!\n    meeting_link: null,\n    meet_generation_policy: \"JUST_IN_TIME_AT_WF5_BEFORE_EMAIL\",\n    focus_topics: \"Kiến trúc hệ thống, Khả năng chịu tải, Xử lý transaction SQL\",\n    ai_reason: fallbackUsed\n      ? \"Cơ chế dự phòng (Fallback Engine) đã tự động phân bổ Lead chuyên môn phù hợp & đồng bộ ngược qua RabbitMQ.\"\n      : \"AI Agent đã đánh giá năng lực hồ sơ và tự động xếp lịch với Lead chuyên môn tương ứng.\",\n    fallback_used: fallbackUsed,\n    confidence_score: 0.95\n  }\n}];"
       },
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -203,7 +208,7 @@
         "url": "=http://172.17.0.1:3000/api/candidates/{{ $json.candidate_id }}/schedule",
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={\n  \"interview_time\": \"{{ $json.interview_time }}\",\n  \"interviewer_name\": \"{{ $json.interviewer_name }}\",\n  \"meeting_link\": \"{{ $json.meeting_link }}\",\n  \"focus_topics\": \"{{ $json.focus_topics }}\",\n  \"ai_reason\": \"{{ $json.ai_reason }}\"\n}",
+        "jsonBody": "={\n  \"interview_time\": \"{{ $json.interview_time }}\",\n  \"interviewer_name\": \"{{ $json.interviewer_name }}\",\n  \"meeting_link\": null,\n  \"focus_topics\": \"{{ $json.focus_topics }}\",\n  \"ai_reason\": \"{{ $json.ai_reason }}\"\n}",
         "options": {}
       },
       "type": "n8n-nodes-base.httpRequest",
@@ -239,7 +244,7 @@
         "url": "http://localhost:5678/webhook/send-interview-invite",
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={\n  \"candidate_id\": {{ $('Step 7: Agent Guardrail & Fallback Engine').item.json.candidate_id }},\n  \"candidate_name\": \"{{ $('Step 7: Agent Guardrail & Fallback Engine').item.json.full_name }}\",\n  \"candidate_email\": \"{{ $('Step 7: Agent Guardrail & Fallback Engine').item.json.email }}\",\n  \"position\": \"{{ $('Step 7: Agent Guardrail & Fallback Engine').item.json.position }}\",\n  \"interview_time\": \"{{ $('Step 7: Agent Guardrail & Fallback Engine').item.json.interview_time }}\",\n  \"interviewer\": \"{{ $('Step 7: Agent Guardrail & Fallback Engine').item.json.interviewer_name }}\",\n  \"meet_link\": \"{{ $('Step 7: Agent Guardrail & Fallback Engine').item.json.meeting_link }}\",\n  \"notification_type\": \"invite\",\n  \"focus_topics\": \"{{ $('Step 7: Agent Guardrail & Fallback Engine').item.json.focus_topics }}\"\n}",
+        "jsonBody": "={\n  \"task_id\": \"{{ $('Step 7: Agent Guardrail & Fallback Engine').item.json.task_id || '' }}\",\n  \"candidate_id\": {{ $('Step 7: Agent Guardrail & Fallback Engine').item.json.candidate_id }},\n  \"candidate_name\": \"{{ $('Step 7: Agent Guardrail & Fallback Engine').item.json.full_name }}\",\n  \"candidate_email\": \"{{ $('Step 7: Agent Guardrail & Fallback Engine').item.json.email }}\",\n  \"position\": \"{{ $('Step 7: Agent Guardrail & Fallback Engine').item.json.position }}\",\n  \"interview_time\": \"{{ $('Step 7: Agent Guardrail & Fallback Engine').item.json.interview_time }}\",\n  \"interviewer\": \"{{ $('Step 7: Agent Guardrail & Fallback Engine').item.json.interviewer_name }}\",\n  \"meet_link\": \"\",\n  \"notification_type\": \"invite\",\n  \"focus_topics\": \"{{ $('Step 7: Agent Guardrail & Fallback Engine').item.json.focus_topics }}\"\n}",
         "options": {}
       },
       "type": "n8n-nodes-base.httpRequest",
@@ -254,7 +259,7 @@
     {
       "parameters": {
         "respondWith": "json",
-        "responseBody": "={\n  \"success\": true,\n  \"message\": \"Interview scheduled successfully via Agentic AI\",\n  \"data\": {\n    \"candidate_id\": {{ $('Step 7: Agent Guardrail & Fallback Engine').item.json.candidate_id }},\n    \"full_name\": \"{{ $('Step 7: Agent Guardrail & Fallback Engine').item.json.full_name }}\",\n    \"interview_time\": \"{{ $('Step 7: Agent Guardrail & Fallback Engine').item.json.interview_time }}\",\n    \"interviewer\": \"{{ $('Step 7: Agent Guardrail & Fallback Engine').item.json.interviewer_name }}\",\n    \"meeting_link\": \"{{ $('Step 7: Agent Guardrail & Fallback Engine').item.json.meeting_link }}\",\n    \"focus_topics\": \"{{ $('Step 7: Agent Guardrail & Fallback Engine').item.json.focus_topics }}\",\n    \"agent_reason\": \"{{ $('Step 7: Agent Guardrail & Fallback Engine').item.json.ai_reason }}\"\n  }\n}",
+        "responseBody": "={\n  \"success\": true,\n  \"message\": \"Interview scheduled successfully via Agentic AI (Meet link deferred Just-in-Time to WF5)\",\n  \"data\": {\n    \"task_id\": \"{{ $('Step 7: Agent Guardrail & Fallback Engine').item.json.task_id || '' }}\",\n    \"candidate_id\": {{ $('Step 7: Agent Guardrail & Fallback Engine').item.json.candidate_id }},\n    \"full_name\": \"{{ $('Step 7: Agent Guardrail & Fallback Engine').item.json.full_name }}\",\n    \"interview_time\": \"{{ $('Step 7: Agent Guardrail & Fallback Engine').item.json.interview_time }}\",\n    \"interviewer\": \"{{ $('Step 7: Agent Guardrail & Fallback Engine').item.json.interviewer_name }}\",\n    \"meeting_link\": null,\n    \"meet_generation_policy\": \"JUST_IN_TIME_AT_WF5_BEFORE_EMAIL\",\n    \"focus_topics\": \"{{ $('Step 7: Agent Guardrail & Fallback Engine').item.json.focus_topics }}\",\n    \"agent_reason\": \"{{ $('Step 7: Agent Guardrail & Fallback Engine').item.json.ai_reason }}\"\n  }\n}",
         "options": {}
       },
       "type": "n8n-nodes-base.respondToWebhook",
@@ -265,6 +270,42 @@
       ],
       "id": "wf4-respond",
       "name": "Step 12: Respond to Webhook"
+    },
+    {
+      "parameters": {
+        "queue": "recruitment.callback.response",
+        "sendInputData": true,
+        "options": {
+          "durable": true
+        }
+      },
+      "type": "n8n-nodes-base.rabbitmq",
+      "typeVersion": 1.1,
+      "position": [
+        760,
+        320
+      ],
+      "id": "wf4-node-8b-fallback-mq",
+      "name": "Step 8B: MQ Reverse Sync (Low-Confidence Fallback)",
+      "continueOnFail": true
+    },
+    {
+      "parameters": {
+        "queue": "recruitment.callback.response",
+        "sendInputData": true,
+        "options": {
+          "durable": true
+        }
+      },
+      "type": "n8n-nodes-base.rabbitmq",
+      "typeVersion": 1.1,
+      "position": [
+        1420,
+        320
+      ],
+      "id": "wf4-node-12b-rabbitmq-callback",
+      "name": "Step 12B: RabbitMQ Callback Publisher (Reverse Sync)",
+      "continueOnFail": true
     }
   ],
   "connections": {
@@ -345,17 +386,6 @@
         ]
       ]
     },
-    "Tool: Google Meet Room Generator": {
-      "ai_tool": [
-        [
-          {
-            "node": "Step 6: AI Agent - Scheduling Coordinator",
-            "type": "ai_tool",
-            "index": 0
-          }
-        ]
-      ]
-    },
     "Tool: Technical Focus Topic Matcher": {
       "ai_tool": [
         [
@@ -408,6 +438,13 @@
             "type": "main",
             "index": 0
           }
+        ],
+        [
+          {
+            "node": "Step 8B: MQ Reverse Sync (Low-Confidence Fallback)",
+            "type": "main",
+            "index": 0
+          }
         ]
       ]
     },
@@ -438,6 +475,22 @@
         [
           {
             "node": "Step 12: Respond to Webhook",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Step 12B: RabbitMQ Callback Publisher (Reverse Sync)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Step 1B: RabbitMQ Queue Consumer": {
+      "main": [
+        [
+          {
+            "node": "Step 2: Validate Input",
             "type": "main",
             "index": 0
           }

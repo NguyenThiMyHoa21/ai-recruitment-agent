@@ -21,6 +21,26 @@
     },
     {
       "parameters": {
+        "queue": "wf2.cv_screening.request",
+        "options": {
+          "jsonParseBody": true,
+          "acknowledge": "executionFinishesSuccessfully",
+          "durable": true
+        }
+      },
+      "id": "wf2-node-1b-rabbitmq-trigger",
+      "name": "Step 1B: RabbitMQ Queue Consumer",
+      "type": "n8n-nodes-base.rabbitmqTrigger",
+      "typeVersion": 1,
+      "position": [
+        -1400,
+        520
+      ],
+      "disabled": false,
+      "continueOnFail": true
+    },
+    {
+      "parameters": {
         "conditions": {
           "options": {
             "caseSensitive": true,
@@ -31,7 +51,7 @@
           "conditions": [
             {
               "id": "val_cand_name",
-              "leftValue": "={{ ($input.first().json.body || $input.first().json).candidate_name || \"\" }}",
+              "leftValue": "={{ (($input.first().json.body || $input.first().json.payload || $input.first().json).candidate_name) || \"\" }}",
               "rightValue": "",
               "operator": {
                 "type": "string",
@@ -54,7 +74,7 @@
     },
     {
       "parameters": {
-        "jsCode": "// Tác tử AI trích xuất thực thể (NER) và chuẩn hóa văn bản CV\nconst body = $input.first().json.body || $input.first().json;\n\nlet candName = String(body.candidate_name || body.name || 'Ứng viên tiềm năng').trim();\nlet candEmail = String(body.candidate_email || body.email || 'candidate@example.com').trim();\nlet candPhone = String(body.phone || body.candidate_phone || '0901234567').trim();\nlet jobId = Number(body.job_id || body.jobId || 1);\nlet appliedPosition = String(body.position || body.applied_position || '').trim();\nlet cvRaw = String(body.cv_text || body.cv_content || body.content || '').trim();\n\nif (!appliedPosition) {\n  appliedPosition = jobId === 1 ? 'Nhân viên kinh doanh' : (jobId === 6 || jobId === 14 ? 'Backend Developer' : 'Vị trí chuyên môn');\n}\n\n// Chống rác mã nhị phân\nif (cvRaw.startsWith('%PDF') || cvRaw.includes('\\x89PNG') || cvRaw.startsWith('PK')) {\n  cvRaw = 'Nội dung CV tệp đính kèm được ứng viên tải lên hệ thống.';\n}\nif (!cvRaw) {\n  cvRaw = 'Ứng viên có kỹ năng làm việc thực tế, giao tiếp tốt, trách nhiệm cao và mong muốn cống hiến lâu dài.';\n}\n\nreturn [{\n  json: {\n    job_id: jobId,\n    candidate_name: candName,\n    candidate_email: candEmail,\n    candidate_phone: candPhone,\n    position: appliedPosition,\n    cv_text: cvRaw,\n    agent_screening_query: `HÃY THẨM ĐỊNH HỒ SƠ ỨNG VIÊN TUYỂN DỤNG:\n- Ứng viên: ${candName}\n- Vị trí ứng tuyển: ${appliedPosition} (Mã việc làm: ${jobId})\n- Nội dung CV:\n\"\"\"\n${cvRaw}\n\"\"\"\n\nQUY TẮC SÀNG LỌC BẮT BUỘC (ANTI-MISMATCH):\n1. ĐỐI CHIẾU CHUYÊN MÔN: Kiểm tra xem kiến thức, kỹ năng trong CV có thuộc lĩnh vực của vị trí ứng tuyển \"${appliedPosition}\" hay không.\n2. NẾU LỆCH NGÀNH NẶNG (Ví dụ: Ứng tuyển vị trí IT/Lập trình viên nhưng CV thuần Marketing/Sales/Content/Kế toán, hoàn toàn không có kỹ năng lập trình): BẮT BUỘC ĐÁNH RỚT, điểm match_score từ 20 đến 35 điểm, kết luận: REJECTED (Chưa phù hợp chuyên môn).\n3. NẾU ĐÚNG NGÀNH và đáp ứng yêu cầu kỹ năng cốt lõi: Cho điểm từ 75 đến 95 điểm, kết luận: APPROVED (Đạt chuẩn sơ loại).\n\nHãy sử dụng công cụ Job_Benchmark_Criteria_Tool để tra cứu tiêu chuẩn của vị trí \"${appliedPosition}\", phân tích chi tiết và kết luận.`\n  }\n}];"
+        "jsCode": "// Tác tử AI trích xuất thực thể (NER) và chuẩn hóa văn bản CV (Hỗ trợ cả Webhook & RabbitMQ + Metadata PDF)\nconst raw = $input.first().json;\nlet envelope = raw.body || raw.content || raw;\nif (typeof envelope === 'string') {\n  try { envelope = JSON.parse(envelope); } catch (e) { envelope = {}; }\n}\nconst body = envelope.payload || envelope;\nconst taskId = envelope.task_id || body.task_id || null;\nconst replyTo = envelope.reply_to || body.reply_to || 'recruitment.callback.response';\n\nlet candName = String(body.candidate_name || body.name || 'Ứng viên tiềm năng').trim();\nlet candEmail = String(body.candidate_email || body.email || 'candidate@example.com').trim();\nlet candPhone = String(body.phone || body.candidate_phone || '0901234567').trim();\nlet jobId = Number(body.job_id || body.jobId || 1);\nlet appliedPosition = String(body.position || body.applied_position || '').trim();\nlet cvRaw = String(body.cv_text || body.cv_content || body.content || '').trim();\nlet cvFileName = String(body.cv_file_name || 'cv.pdf');\nlet pdfParseMethod = String(body.pdf_parse_method || 'client-pdf.js');\n\nif (!appliedPosition) {\n  appliedPosition = jobId === 1 ? 'Nhân viên kinh doanh' : (jobId === 6 || jobId === 14 ? 'Backend Developer' : 'Vị trí chuyên môn');\n}\n\n// Chống rác mã nhị phân nếu tệp chưa được giải mã\nif (cvRaw.startsWith('%PDF') || cvRaw.includes('\\x89PNG') || cvRaw.startsWith('PK')) {\n  cvRaw = 'Nội dung CV tệp đính kèm được ứng viên tải lên hệ thống.';\n}\nif (!cvRaw) {\n  cvRaw = 'Ứng viên có kỹ năng làm việc thực tế, giao tiếp tốt, trách nhiệm cao và mong muốn cống hiến lâu dài.';\n}\n\nreturn [{\n  json: {\n    task_id: taskId,\n    reply_to: replyTo,\n    job_id: jobId,\n    candidate_name: candName,\n    candidate_email: candEmail,\n    candidate_phone: candPhone,\n    position: appliedPosition,\n    cv_file_name: cvFileName,\n    pdf_parse_method: pdfParseMethod,\n    cv_text: cvRaw,\n    agent_screening_query: `HÃY THẨM ĐỊNH HỒ SƠ ỨNG VIÊN TUYỂN DỤNG:\n- Ứng viên: ${candName}\n- Vị trí ứng tuyển: ${appliedPosition} (Mã việc làm: ${jobId})\n- Nguồn trích xuất CV: ${cvFileName} (${pdfParseMethod})\n- Nội dung CV:\n\"\"\"\n${cvRaw}\n\"\"\"\n\nQUY TẮC SÀNG LỌC BẮT BUỘC (ANTI-MISMATCH):\n1. ĐỐI CHIẾU CHUYÊN MÔN: Kiểm tra xem kiến thức, kỹ năng trong CV có thuộc lĩnh vực của vị trí ứng tuyển \"${appliedPosition}\" hay không.\n2. NẾU LỆCH NGÀNH NẶNG (Ví dụ: Ứng tuyển vị trí IT/Lập trình viên nhưng CV thuần Marketing/Sales/Content/Kế toán, hoàn toàn không có kỹ năng lập trình): BẮT BUỘC ĐÁNH RỚT, điểm match_score từ 20 đến 35 điểm, kết luận: REJECTED (Chưa phù hợp chuyên môn).\n3. NẾU ĐÚNG NGÀNH và đáp ứng yêu cầu kỹ năng cốt lõi: Cho điểm từ 75 đến 95 điểm, kết luận: APPROVED (Đạt chuẩn sơ loại).\n\nHãy sử dụng công cụ Job_Benchmark_Criteria_Tool để tra cứu tiêu chuẩn của vị trí \"${appliedPosition}\", phân tích chi tiết và kết luận.`\n  }\n}];"
       },
       "id": "wf2-node-3-ner-extractor",
       "name": "Step 3: AI Preprocessor - CV Text Normalizer & NER Extractor",
@@ -165,7 +185,7 @@
             {
               "id": "threshold_classifier",
               "leftValue": "={{ $json.match_score }}",
-              "rightValue": 75,
+              "rightValue": 70,
               "operator": {
                 "type": "number",
                 "operation": "gte"
@@ -317,7 +337,7 @@
     },
     {
       "parameters": {
-        "jsCode": "const cand = $('Step 7: Candidate Profile Structuring').first().json;\nlet dbResult = {};\ntry {\n  dbResult = $('Step 9: Persistence - Save Candidate Record to Database').first().json || {};\n} catch(e) {\n  dbResult = {};\n}\n\nreturn [{\n  json: {\n    ...cand,\n    candidate_id: dbResult.insertId || 0,\n    hr_notification_status: 'DISPATCHED',\n    action_dispatch: cand.status === 'APPROVED' ? 'SCHEDULE_INTERVIEW' : 'ARCHIVE_RECORD',\n    automated_email_status: 'QUEUED_IN_BACKEND_SERVICE'\n  }\n}];"
+        "jsCode": "const cand = $('Step 7: Candidate Profile Structuring').first().json;\nconst ner = $('Step 3: AI Preprocessor - CV Text Normalizer & NER Extractor').first().json;\nlet dbResult = {};\ntry {\n  dbResult = $('Step 9: Persistence - Save Candidate Record to Database').first().json || {};\n} catch(e) {\n  dbResult = {};\n}\n\nreturn [{\n  json: {\n    ...cand,\n    task_id: ner.task_id || null,\n    workflow: 'WF2',\n    reply_to: ner.reply_to || 'recruitment.callback.response',\n    cv_file_name: ner.cv_file_name || null,\n    pdf_parse_method: ner.pdf_parse_method || null,\n    candidate_id: dbResult.insertId || 0,\n    hr_notification_status: 'DISPATCHED',\n    action_dispatch: cand.status === 'APPROVED' ? 'WAIT_HR_HITL_APPROVAL' : 'TRIGGER_REJECT_EMAIL',\n    automated_email_status: 'QUEUED_IN_CALLBACK_QUEUE'\n  }\n}];"
       },
       "id": "wf2-node-11-notify",
       "name": "Step 11: HR Dispatch & Notification Formatter",
@@ -343,6 +363,24 @@
         1400,
         300
       ]
+    },
+    {
+      "parameters": {
+        "queue": "recruitment.callback.response",
+        "sendInputData": true,
+        "options": {
+          "durable": true
+        }
+      },
+      "id": "wf2-node-12b-rabbitmq-callback",
+      "name": "Step 12B: RabbitMQ Callback Publisher (Reverse Sync)",
+      "type": "n8n-nodes-base.rabbitmq",
+      "typeVersion": 1.1,
+      "position": [
+        1400,
+        520
+      ],
+      "continueOnFail": true
     }
   ],
   "connections": {
@@ -515,6 +553,22 @@
         [
           {
             "node": "Step 12: Respond to Webhook",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Step 12B: RabbitMQ Callback Publisher (Reverse Sync)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Step 1B: RabbitMQ Queue Consumer": {
+      "main": [
+        [
+          {
+            "node": "Step 2: CV Payload & File Type Validation Gate",
             "type": "main",
             "index": 0
           }

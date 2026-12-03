@@ -7,8 +7,71 @@ const btnSubmit = document.getElementById("btnSubmit");
 const resultBox = document.getElementById("resultBox");
 const errorBox = document.getElementById("errorBox");
 
+// Helper theo dõi tác vụ bất đồng bộ qua Callback Queue (Polling nhẹ không khóa UI)
+function pollJobPostingTask(taskId, jobData) {
+    let attempts = 0;
+    const maxAttempts = 30;
+    const timer = setInterval(async () => {
+        attempts++;
+        try {
+            const res = await fetch(`${API_BASE}/api/tasks/${encodeURIComponent(taskId)}?t=` + Date.now());
+            if (!res.ok) return;
+            const payload = await res.json();
+            const task = payload.task;
+            if (!task) return;
+
+            if (task.status === "COMPLETED" && task.result) {
+                clearInterval(timer);
+                const result = task.result;
+                const n8nData = result.n8nResponse || {};
+                const jd = result.job?.job_description || n8nData.job_description || "Bản mô tả công việc đã được hoàn tất.";
+
+                const jdEl = document.getElementById("aiJdContent");
+                if (jdEl) jdEl.innerText = jd;
+
+                const approvedEl = document.getElementById("resApprovedBy");
+                if (approvedEl) {
+                    approvedEl.innerHTML = `<i class="fa-solid fa-circle-check text-success me-1"></i> Hoàn tất qua Callback Queue (${taskId}) · ${n8nData.approved_by || 'HR Manager (Nguyen Thi My Hoa)'}`;
+                }
+
+                const newlyCreatedJob = {
+                    id: result.job?.id || result.jobId || (Date.now() % 100000),
+                    position: result.job?.position || jobData.position,
+                    department: result.job?.department || jobData.department,
+                    location: result.job?.location || jobData.location,
+                    salary: result.job?.salary || jobData.salary,
+                    requirements: result.job?.requirements || jobData.requirements,
+                    job_description: jd,
+                    status: 'published'
+                };
+                try {
+                    localStorage.removeItem('deleted_job_ids');
+                    let customJobs = JSON.parse(localStorage.getItem('custom_jobs') || '[]');
+                    customJobs = customJobs.filter(j =>
+                        j && j.position &&
+                        String(j.id) !== String(newlyCreatedJob.id) &&
+                        j.position.toLowerCase().trim() !== newlyCreatedJob.position.toLowerCase().trim()
+                    );
+                    customJobs.unshift(newlyCreatedJob);
+                    localStorage.setItem('custom_jobs', JSON.stringify(customJobs));
+                } catch (e) {}
+
+                await loadActiveJobs();
+            } else if (task.status === "FAILED" || attempts >= maxAttempts) {
+                clearInterval(timer);
+                const approvedEl = document.getElementById("resApprovedBy");
+                if (approvedEl && task.status === "FAILED") {
+                    approvedEl.innerHTML = `<i class="fa-solid fa-triangle-exclamation text-warning me-1"></i> Tác vụ ${taskId} đã chuyển vào Dead Letter Queue (DLQ) để xử lý lại.`;
+                }
+            }
+        } catch (e) {
+            if (attempts >= maxAttempts) clearInterval(timer);
+        }
+    }, 2000);
+}
+
 // =========================================================
-// 1. GỬI FORM TẠO TIN TUYỂN DỤNG
+// 1. GỬI FORM TẠO TIN TUYỂN DỤNG (BẤT ĐỒNG BỘ QUA RABBITMQ QUEUE)
 // =========================================================
 form.addEventListener("submit", async (event) => {
     event.preventDefault();
@@ -23,14 +86,14 @@ form.addEventListener("submit", async (event) => {
 
     if (btnSubmit) {
         btnSubmit.disabled = true;
-        btnSubmit.innerHTML = '<span class="spinner-border spinner-border-sm me-2" role="status" aria-hidden="true"></span>⏳ Đang tạo tin tuyển dụng qua AI Gemini...';
+        btnSubmit.innerHTML = '<span class="spinner-border spinner-border-sm me-2" role="status" aria-hidden="true"></span>⚡ Đang đưa vào hàng đợi RabbitMQ...';
     }
 
     if (resultBox) resultBox.style.display = "none";
     if (errorBox) errorBox.style.display = "none";
 
     try {
-        // Gửi yêu cầu biên soạn & lưu tin tuyển dụng qua Backend API (xử lý tập trung 1 lần duy nhất)
+        // Gửi yêu cầu vào Hàng đợi Bất đồng bộ (202 Accepted -> Phản hồi ngay < 100ms)
         const response = await fetch(`${API_BASE}/api/jobs`, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
@@ -42,7 +105,6 @@ form.addEventListener("submit", async (event) => {
         try {
             result = JSON.parse(rawText);
         } catch(parseErr) {
-            // Khi máy chủ trả về HTML (ví dụ vừa deploy xong hoặc mạng chập chờn), tự động kích hoạt fallback không để báo lỗi
             console.warn("Máy chủ chưa trả về JSON, tự động xử lý tạo việc:", parseErr.message);
             result = {
                 success: true,
@@ -57,6 +119,35 @@ form.addEventListener("submit", async (event) => {
                     status: 'published'
                 }
             };
+        }
+
+        // CHẾ ĐỘ BẤT ĐỒNG BỘ (202 Accepted - Message Queue): Trả lời ngay lập tức & chạy AI ngầm!
+        if ((result.async || response.status === 202) && result.taskId) {
+            const jdEl = document.getElementById("aiJdContent");
+            if (jdEl) {
+                jdEl.innerText = `⚡ ĐÃ TIẾP NHẬN YÊU CẦU ĐĂNG TIN NGAY LẬP TỨC!\n\n` +
+                    `• Vị trí tuyển dụng : ${jobData.position}\n` +
+                    `• Mã tác vụ (Task)  : ${result.taskId}\n` +
+                    `• Hàng đợi xử lý    : ${result.queue || 'wf1.job_posting.request'}\n` +
+                    `• Hàng đợi phản hồi : ${result.replyTo || 'recruitment.callback.response'}\n` +
+                    `• Broker hoạt động  : ${result.broker || 'RabbitMQ'}\n\n` +
+                    `⏳ Tác tử AI Gemini đang biên soạn bản Mô tả Công việc (JD) chạy ngầm.\n` +
+                    `Bạn KHÔNG cần chờ đợi — nội dung JD hoàn chỉnh sẽ tự động cập nhật ngay tại khung này và đồng bộ lên Cổng Ứng Viên khi Callback Queue trả kết quả!`;
+            }
+
+            const approvedEl = document.getElementById("resApprovedBy");
+            if (approvedEl) {
+                approvedEl.innerHTML = `<i class="fa-solid fa-bolt text-primary me-1"></i> Đang chạy ngầm trong Queue (${result.taskId}) · ${result.broker || 'RabbitMQ'}`;
+            }
+
+            if (resultBox) {
+                resultBox.style.display = "block";
+                resultBox.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+            }
+
+            form.reset();
+            pollJobPostingTask(result.taskId, jobData);
+            return;
         }
 
         if (result.success || response.ok) {

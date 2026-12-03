@@ -10,13 +10,14 @@ echo "=========================================================="
 echo "🚀 ĐANG KHỞI ĐỘNG HỆ THỐNG TUYỂN DỤNG AI SAU KHI MỞ MÁY..."
 echo "=========================================================="
 
-# 1. Đảm bảo Docker Containers (MySQL & n8n) luôn chạy
-echo "📦 1. Khởi động n8n & MySQL trong Docker..."
+# 1. Đảm bảo Docker Containers (MySQL, RabbitMQ & n8n) luôn chạy
+echo "📦 1. Khởi động MySQL, RabbitMQ & n8n trong Docker..."
 docker start mysql-recruitment 2>/dev/null || true
+docker start rabbitmq-recruitment 2>/dev/null || docker compose up -d rabbitmq 2>/dev/null || true
 docker start n8n 2>/dev/null || true
 docker exec -u 0 n8n sh -c 'echo "nameserver 8.8.8.8" > /etc/resolv.conf' 2>/dev/null || true
 docker exec -u 0 n8n sh -c 'grep -q "mysql-recruitment" /etc/hosts || echo "172.17.0.2 mysql-recruitment" >> /etc/hosts' 2>/dev/null || true
-echo "   ✅ MySQL & n8n đã sẵn sàng!"
+echo "   ✅ MySQL, RabbitMQ (http://localhost:15672) & n8n đã sẵn sàng!"
 
 # 2. Khởi động Backend nội bộ (phục vụ cả localhost:3000 nếu cần)
 echo "⚙️  2. Khởi động Backend Server (Port 3000)..."
@@ -56,16 +57,12 @@ echo "=========================================================="
 echo "⚙️  4. Cập nhật link mới vào backend/server.js..."
 sed -i -E "s|https://[a-zA-Z0-9.-]*\.trycloudflare\.com|$NEW_URL|g" backend/server.js
 
-echo "🚀 5. Tự động đồng bộ lên GitHub (Render redeploy, cập nhật Cổng ứng viên & tạo nhánh Git)..."
-git add backend/server.js backend/data-store.js backend/data/*.json frontend/script.js frontend/index.html frontend/candidate-portal.html run-cloud-tunnel.sh
-git commit -m "chore: sync job posting with candidate portal, update tunnel $NEW_URL and branches" || true
+echo "🚀 5. Tự động đồng bộ lên GitHub (Render redeploy & cập nhật Cổng ứng viên)..."
+git add backend/server.js backend/queue-service.js backend/pdf-parser.js backend/data-store.js backend/data/*.json frontend/script.js frontend/index.html frontend/candidate-portal.html frontend/recruitment-report.html frontend/interview-management.html docker-compose.yml workflows/workflow-*.json run-cloud-tunnel.sh
+git commit -m "chore: sync job posting with candidate portal, update tunnel $NEW_URL" || true
 git branch -f main develop 2>/dev/null || true
-git branch -f feature/yenhi develop 2>/dev/null || true
-git branch -f feature/yennhi develop 2>/dev/null || true
 git push origin develop:develop || true
 git push origin develop:main || true
-git push origin develop:feature/yenhi || true
-git push origin develop:feature/yennhi || true
 
 echo "=========================================================="
 echo "🎉 HOÀN TẤT 100%! HỆ THỐNG ĐÃ SẴN SÀNG ĐỂ BÁO CÁO:"

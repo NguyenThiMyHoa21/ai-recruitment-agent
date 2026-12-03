@@ -1229,13 +1229,37 @@
       }).join('');
     }
 
-    // Xếp lịch phỏng vấn qua Luồng 4
+    function pollScheduleTask(taskId, candidateId) {
+      let attempts = 0;
+      const maxAttempts = 30;
+      const timer = setInterval(async () => {
+        attempts++;
+        try {
+          const res = await fetch(`${API_BASE}/api/tasks/${encodeURIComponent(taskId)}?t=` + Date.now());
+          if (!res.ok) return;
+          const json = await res.json();
+          const task = json.task;
+          if (!task) return;
+          if (task.status === 'COMPLETED' || task.status === 'FAILED' || attempts >= maxAttempts) {
+            clearInterval(timer);
+            fetchCandidates();
+            if (task.status === 'COMPLETED') {
+              showToast(`✅ Callback Queue (${taskId}): Đã hoàn tất xếp lịch & gửi thư mời ứng viên #${candidateId}!`, true);
+            }
+          }
+        } catch (e) {
+          if (attempts >= maxAttempts) clearInterval(timer);
+        }
+      }, 2000);
+    }
+
+    // Xếp lịch phỏng vấn qua Luồng 4 (Bất đồng bộ qua RabbitMQ Queue + Link Meet Just-in-Time ở Luồng 5)
     document.addEventListener('click', async (e) => {
       const btn = e.target.closest('.btn-schedule');
       if (btn) {
         const candidateId = btn.getAttribute('data-id');
         const cell = document.getElementById('schedule-cell-' + candidateId);
-        if (cell) cell.innerHTML = '<span class="text-indigo-600 text-xs font-bold flex items-center gap-1.5"><i class="fa-solid fa-circle-notch fa-spin"></i> AI đang xếp lịch...</span>';
+        if (cell) cell.innerHTML = '<span class="text-indigo-600 text-xs font-bold flex items-center gap-1.5"><i class="fa-solid fa-bolt"></i> Đang đẩy vào RabbitMQ Queue...</span>';
 
         try {
           const res = await fetch(`${API_BASE}/api/schedule-interview`, {
@@ -1244,7 +1268,17 @@
             body: JSON.stringify({ candidate_id: Number(candidateId), requested_by: 'HR_Web_Demo' })
           });
           const result = await res.json();
-          if (result.success) {
+          if ((result.async || res.status === 202) && result.taskId) {
+            Swal.fire({
+              icon: 'success',
+              title: '⚡ Đã Đưa Vào Hàng Đợi Xếp Lịch!',
+              html: `Lệnh xếp lịch ứng viên <b>#${candidateId}</b> đã được tiếp nhận ngay (<code>${result.taskId}</code>).<br><span class="text-xs text-slate-500">Tác tử Luồng 4 đang chọn Lead chạy ngầm qua <b>${result.broker || 'RabbitMQ'}</b> và chỉ tạo link Google Meet sát lúc bắn Email ở Luồng 5!</span>`,
+              timer: 3500,
+              showConfirmButton: false
+            });
+            if (cell) cell.innerHTML = '<span class="text-emerald-600 text-xs font-bold flex items-center gap-1.5"><i class="fa-solid fa-circle-notch fa-spin"></i> Đang xử lý ngầm trong Queue...</span>';
+            pollScheduleTask(result.taskId, candidateId);
+          } else if (result.success) {
             Swal.fire({
               icon: 'success',
               title: 'Xếp Lịch AI Thành Công!',
@@ -1252,10 +1286,11 @@
               timer: 3000,
               showConfirmButton: false
             });
+            fetchCandidates();
           } else {
             showToast(`Lỗi: ${result.message || 'Không thể xếp lịch'}`, false);
+            fetchCandidates();
           }
-          fetchCandidates();
         } catch (err) {
           showToast('Lỗi kết nối máy chủ backend!', false);
           fetchCandidates();

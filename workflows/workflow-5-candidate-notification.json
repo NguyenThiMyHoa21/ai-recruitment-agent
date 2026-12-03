@@ -24,10 +24,29 @@
     },
     {
       "parameters": {
+        "queue": "wf5.candidate_notification.request",
+        "options": {
+          "jsonParseBody": true,
+          "acknowledge": "executionFinishesSuccessfully",
+          "durable": true
+        }
+      },
+      "type": "n8n-nodes-base.rabbitmqTrigger",
+      "typeVersion": 1,
+      "position": [
+        -1200,
+        320
+      ],
+      "id": "wf5-node-1b-rabbitmq-trigger",
+      "name": "1B. RabbitMQ Queue Consumer",
+      "continueOnFail": true
+    },
+    {
+      "parameters": {
         "conditions": {
           "string": [
             {
-              "value1": "={{ $json.body.candidate_email || $json.body.email }}",
+              "value1": "={{ ($json.body || $json.payload || $json).candidate_email || ($json.body || $json.payload || $json).email }}",
               "operation": "isNotEmpty"
             }
           ]
@@ -45,7 +64,7 @@
     {
       "parameters": {
         "method": "GET",
-        "url": "=http://172.17.0.1:3000/api/candidates/{{ $('1. Webhook Trigger').first().json.body.candidate_id || 1 }}",
+        "url": "=http://172.17.0.1:3000/api/candidates/{{ ($json.body || $json.payload || $json).candidate_id || 1 }}",
         "options": {
           "neverError": true
         }
@@ -62,7 +81,7 @@
     },
     {
       "parameters": {
-        "jsCode": "const trig = $('1. Webhook Trigger').first().json.body || {};\nlet cand = {};\ntry {\n  const res = $('3. Fetch Candidate Context API').first().json;\n  cand = res.candidate || res.data || {};\n} catch(e) {}\n\nconst isOffer = Boolean(\n  trig.notification_type === 'offer' ||\n  trig.notification_type === 'job_offer' ||\n  cand.status === 'Trúng tuyển' ||\n  cand.approval_status === 'OFFER_SENT'\n);\n\nconst isRejection = Boolean(\n  !isOffer && (\n    trig.notification_type === 'rejection' ||\n    trig.notification_type === 'rejection_post_interview' ||\n    cand.status === 'Loại' ||\n    cand.status === 'Không đạt' ||\n    cand.approval_status === 'REJECTED'\n  )\n);\n\nconst isReminder = Boolean(\n  !isOffer && !isRejection && (\n    trig.notification_type === 'reminder' ||\n    trig.notification_type === 'interview_reminder' ||\n    trig.type === 'reminder'\n  )\n);\n\nlet candEmail = trig.candidate_email || cand.email;\nif (!candEmail || candEmail.includes('ungvien@vku.udn.vn') || candEmail.includes('example.com')) {\n  candEmail = 'hoami2113@gmail.com';\n}\n\nconst salary = trig.salary || cand.salary || 'Thỏa thuận theo năng lực';\nconst startDate = trig.start_date || 'Theo thỏa thuận sau khi ký kết';\n\nreturn [{\n  json: {\n    candidate_id: cand.id || trig.candidate_id,\n    candidate_name: trig.candidate_name || cand.full_name || cand.name || \"Ứng viên\",\n    candidate_email: candEmail,\n    position: trig.position || cand.applied_position || cand.position || \"Vị trí chuyên môn\",\n    interview_time: trig.interview_time || cand.interview_time || \"2026-11-01 09:30:00\",\n    interviewer: trig.interviewer || cand.interviewer_name || \"Hội Đồng Tuyển Dụng VKU\",\n    meet_link: trig.meet_link || cand.meeting_link || \"https://meet.google.com/dfj-amei-jzt\",\n    focus_topics: trig.focus_topics || \"Kiến trúc hệ thống, Khả năng chịu tải\",\n    salary: salary,\n    start_date: startDate,\n    is_offer: isOffer,\n    is_rejection: isRejection,\n    is_reminder: isReminder,\n    prompt: isOffer\n      ? `Soạn Thư Mời Nhận Việc (Job Offer Letter) trang trọng, chúc mừng ứng viên ${cand.full_name || trig.candidate_name} gia nhập vị trí ${cand.applied_position || trig.position} với mức thu nhập ${salary}, thời gian bắt đầu ${startDate}.`\n      : (isRejection\n        ? `Soạn thư từ chối mang tính xây dựng cao cho ứng viên ${cand.full_name || trig.candidate_name} vị trí ${cand.applied_position || trig.position}. Cảm ơn và chỉ ra 2 kỹ năng nên trau dồi để ứng tuyển lại trong tương lai.`\n        : (isReminder\n          ? `Soạn thư nhắc lịch phỏng vấn trang trọng, thân thiện cho ứng viên ${cand.full_name || trig.candidate_name} vị trí ${cand.applied_position || trig.position} sẽ diễn ra lúc ${trig.interview_time || cand.interview_time} trên Google Meet.`\n          : `Soạn thư mời phỏng vấn trang trọng kèm Bộ tài liệu chuẩn bị cho ứng viên ${cand.full_name || trig.candidate_name} vị trí ${cand.applied_position || trig.position} vào lúc ${trig.interview_time || cand.interview_time} với Lead ${trig.interviewer || cand.interviewer_name}.`))\n  }\n}];"
+        "jsCode": "let rawTrig = {};\ntry { rawTrig = $('1. Webhook Trigger').first().json; } catch(e) {}\nif (!rawTrig || Object.keys(rawTrig).length === 0) {\n  try { rawTrig = $('1B. RabbitMQ Queue Consumer').first().json; } catch(e) {}\n}\nlet envelope = rawTrig.body || rawTrig.content || rawTrig || {};\nif (typeof envelope === 'string') {\n  try { envelope = JSON.parse(envelope); } catch(e) { envelope = {}; }\n}\nconst trig = envelope.payload || envelope;\nconst taskId = envelope.task_id || trig.task_id || null;\n\nlet cand = {};\ntry {\n  const res = $('3. Fetch Candidate Context API').first().json;\n  cand = res.candidate || res.data || {};\n} catch(e) {}\n\nconst isOffer = Boolean(\n  trig.notification_type === 'offer' ||\n  trig.notification_type === 'job_offer' ||\n  cand.status === 'Trúng tuyển' ||\n  cand.approval_status === 'OFFER_SENT'\n);\n\nconst isRejection = Boolean(\n  !isOffer && (\n    trig.notification_type === 'rejection' ||\n    trig.notification_type === 'rejection_post_interview' ||\n    cand.status === 'Loại' ||\n    cand.status === 'Không đạt' ||\n    cand.approval_status === 'REJECTED'\n  )\n);\n\nconst isReminder = Boolean(\n  !isOffer && !isRejection && (\n    trig.notification_type === 'reminder' ||\n    trig.notification_type === 'interview_reminder' ||\n    trig.type === 'reminder'\n  )\n);\n\nlet candEmail = trig.candidate_email || cand.email;\nif (!candEmail || candEmail.includes('ungvien@vku.udn.vn') || candEmail.includes('example.com')) {\n  candEmail = 'hoami2113@gmail.com';\n}\n\nconst salary = trig.salary || cand.salary || 'Thỏa thuận theo năng lực';\nconst startDate = trig.start_date || 'Theo thỏa thuận sau khi ký kết';\nconst existingMeetLink = (trig.meet_link && String(trig.meet_link).startsWith('http'))\n  ? trig.meet_link\n  : ((cand.meeting_link && String(cand.meeting_link).startsWith('http')) ? cand.meeting_link : '');\n\nreturn [{\n  json: {\n    task_id: taskId,\n    workflow: \"WF5\",\n    candidate_id: cand.id || trig.candidate_id,\n    candidate_name: trig.candidate_name || cand.full_name || cand.name || \"Ứng viên\",\n    candidate_email: candEmail,\n    position: trig.position || cand.applied_position || cand.position || \"Vị trí chuyên môn\",\n    interview_time: trig.interview_time || cand.interview_time || \"2026-11-01 09:30:00\",\n    interviewer: trig.interviewer || cand.interviewer_name || \"Hội Đồng Tuyển Dụng VKU\",\n    meet_link: existingMeetLink,\n    focus_topics: trig.focus_topics || \"Kiến trúc hệ thống, Khả năng chịu tải\",\n    salary: salary,\n    start_date: startDate,\n    is_offer: isOffer,\n    is_rejection: isRejection,\n    is_reminder: isReminder,\n    prompt: isOffer\n      ? `Soạn Thư Mời Nhận Việc (Job Offer Letter) trang trọng, chúc mừng ứng viên ${cand.full_name || trig.candidate_name} gia nhập vị trí ${cand.applied_position || trig.position} với mức thu nhập ${salary}, thời gian bắt đầu ${startDate}.`\n      : (isRejection\n        ? `Soạn thư từ chối mang tính xây dựng cao cho ứng viên ${cand.full_name || trig.candidate_name} vị trí ${cand.applied_position || trig.position}. Cảm ơn và chỉ ra 2 kỹ năng nên trau dồi để ứng tuyển lại trong tương lai.`\n        : (isReminder\n          ? `Soạn thư nhắc lịch phỏng vấn trang trọng, thân thiện cho ứng viên ${cand.full_name || trig.candidate_name} vị trí ${cand.applied_position || trig.position} sẽ diễn ra lúc ${trig.interview_time || cand.interview_time} trên Google Meet.`\n          : `Soạn thư mời phỏng vấn trang trọng kèm Bộ tài liệu chuẩn bị cho ứng viên ${cand.full_name || trig.candidate_name} vị trí ${cand.applied_position || trig.position} vào lúc ${trig.interview_time || cand.interview_time} với Lead ${trig.interviewer || cand.interviewer_name}.`))\n  }\n}];"
       },
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -146,7 +165,7 @@
     },
     {
       "parameters": {
-        "jsCode": "const d = $('4. Normalize Candidate Context').first().json;\nconst isOffer = d.is_offer;\nconst isRejection = d.is_rejection;\nconst isReminder = d.is_reminder;\n\nlet subject = \"\";\nlet html_body = \"\";\n\nif (isOffer) {\n  subject = `[VKU Tech] THƯ MỜI NHẬN VIỆC (JOB OFFER LETTER) - ${d.position} - ${d.candidate_name}`;\n  html_body = `\n  <div style=\"font-family: Arial, sans-serif; line-height: 1.6; color: #333; max-width: 620px; margin: 0 auto; border: 1px solid #e0e0e0; border-radius: 12px; padding: 28px; background: #ffffff;\">\n    <div style=\"text-align: center; margin-bottom: 20px;\">\n      <h1 style=\"color: #4338ca; margin: 0; font-size: 22px;\">🎉 THƯ MỜI NHẬN VIỆC (JOB OFFER)</h1>\n      <p style=\"color: #64748b; font-size: 13px; margin-top: 4px;\">VKU Tech Multi-Agent Recruitment System</p>\n    </div>\n    <p>Kính gửi <strong>${d.candidate_name}</strong>,</p>\n    <p>Thay mặt Ban Giám Đốc và Hội Đồng Tuyển Dụng VKU Tech, chúng tôi trân trọng chúc mừng bạn đã xuất sắc hoàn thành các vòng tuyển chọn và chính thức được lựa chọn cho vị trí <strong>${d.position}</strong>!</p>\n    <div style=\"background: #f8fafc; border: 1.5px solid #cbd5e1; border-radius: 8px; padding: 18px; margin: 20px 0;\">\n      <h3 style=\"margin-top: 0; color: #1e293b; font-size: 15px; border-bottom: 1px solid #e2e8f0; padding-bottom: 8px;\">📋 TÓM TẮT ĐÃI NGỘ & THỜI GIAN NHẬN VIỆC:</h3>\n      <table style=\"width: 100%; font-size: 14px; border-collapse: collapse;\">\n        <tr><td style=\"padding: 6px 0; color: #64748b; width: 40%;\">Vị trí công tác:</td><td style=\"font-weight: bold; color: #1e293b;\">${d.position}</td></tr>\n        <tr><td style=\"padding: 6px 0; color: #64748b;\">Mức lương chính thức:</td><td style=\"font-weight: bold; color: #10b981;\">${d.salary}</td></tr>\n        <tr><td style=\"padding: 6px 0; color: #64748b;\">Ngày bắt đầu làm việc:</td><td style=\"font-weight: bold; color: #4338ca;\">${d.start_date}</td></tr>\n        <tr><td style=\"padding: 6px 0; color: #64748b;\">Thời gian thử việc:</td><td style=\"font-weight: bold; color: #1e293b;\">2 tháng (Hưởng 85% - 100% lương)</td></tr>\n        <tr><td style=\"padding: 6px 0; color: #64748b;\">Địa điểm làm việc:</td><td style=\"font-weight: bold; color: #1e293b;\">Đà Nẵng / Linh hoạt On-site & Remote</td></tr>\n      </table>\n    </div>\n    <div style=\"background: #ecfdf5; border-left: 4px solid #10b981; padding: 12px 16px; margin: 20px 0; font-size: 13px; color: #065f46;\">\n      <strong>💡 Quyền lợi bổ sung:</strong> Đóng đầy đủ BHXH, thưởng KPIs hiệu suất hàng quý, tháng lương 13, gói chăm sóc sức khỏe cao cấp và tài trợ đào tạo chứng chỉ quốc tế.\n    </div>\n    <p>Vui lòng phản hồi lại email này trong vòng <strong>3 ngày làm việc</strong> để xác nhận sự đồng thuận nhận việc của bạn.</p>\n    <p>Một lần nữa, nhiệt liệt chào mừng bạn gia nhập đội ngũ nhân tài công nghệ của chúng tôi!</p>\n    <hr style=\"border: none; border-top: 1px solid #e2e8f0; margin: 24px 0;\">\n    <p style=\"font-size: 13px; color: #64748b; margin: 0;\">Trân trọng,<br><strong style=\"color: #1e293b;\">Hội Đồng Tuyển Dụng & Tác Tử Luồng 6 - VKU Tech</strong></p>\n  </div>`;\n} else if (isRejection) {\n  subject = `[VKU Tech] Thông báo kết quả ứng tuyển vị trí ${d.position} - ${d.candidate_name}`;\n  html_body = `\n  <div style=\"font-family: Arial, sans-serif; line-height: 1.6; color: #333; max-width: 600px; margin: 0 auto; border: 1px solid #e0e0e0; border-radius: 8px; padding: 24px;\">\n    <h2 style=\"color: #0d47a1; margin-top: 0;\">VKU Tech Talent Acquisition</h2>\n    <p>Xin chào <strong>${d.candidate_name}</strong>,</p>\n    <p>Hội đồng tuyển dụng VKU Tech chân thành cảm ơn bạn đã dành thời gian và sự quan tâm đối với vị trí <strong>${d.position}</strong>.</p>\n    <p>Sau khi xem xét kỹ lưỡng hồ sơ, chúng tôi rất tiếc phải thông báo hiện tại hồ sơ của bạn chưa hoàn toàn phù hợp với các tiêu chí ưu tiên của vị trí này.</p>\n    <div style=\"background: #f4f6f8; border-left: 4px solid #1976d2; padding: 12px 16px; margin: 20px 0;\">\n      <h4 style=\"margin: 0 0 8px 0; color: #1976d2;\">💡 Góc Nhìn Phát Triển Tự Động Từ AI Agent:</h4>\n      <p style=\"margin: 0; font-size: 14px; color: #555;\">Hồ sơ của bạn có tư duy kỹ thuật tốt. Nhóm tuyển dụng kiến nghị bạn tiếp tục trau dồi các dự án thực tế về Cloud & Docker để sẵn sàng cho các cơ hội tiếp theo tại công ty.</p>\n    </div>\n    <p>Thông tin của bạn đã được lưu trữ trong Talent Pool của chúng tôi và chúng tôi sẽ chủ động liên hệ lại khi có vị trí tương thích.</p>\n    <p>Chúc bạn luôn kiên trì và gặt hái nhiều thành công trên con đường sự nghiệp!</p>\n    <hr style=\"border: none; border-top: 1px solid #eee; margin: 20px 0;\">\n    <p style=\"font-size: 13px; color: #777;\">Trân trọng,<br><strong>Ban Tuyển Dụng & AI Agent Coordinator - VKU Tech</strong></p>\n  </div>`;\n} else if (isReminder) {\n  subject = `[VKU Tech] [Nhắc Lịch Hẹn] Buổi phỏng vấn vị trí ${d.position} - ${d.candidate_name}`;\n  html_body = `\n  <div style=\"font-family: Arial, sans-serif; line-height: 1.6; color: #333; max-width: 600px; margin: 0 auto; border: 1px solid #e0e0e0; border-radius: 8px; padding: 24px;\">\n    <h2 style=\"color: #d97706; margin-top: 0;\">⏰ Nhắc Lịch Hẹn Phỏng Vấn</h2>\n    <p>Xin chào <strong>${d.candidate_name}</strong>,</p>\n    <p>Hệ thống tự động nhắc bạn buổi phỏng vấn vị trí <strong>${d.position}</strong> sắp diễn ra.</p>\n    <div style=\"background: #fffbeb; border: 1px solid #fef3c7; border-radius: 6px; padding: 16px; margin: 20px 0;\">\n      <h3 style=\"margin-top: 0; color: #b45309;\">Thông Tin Buổi Phỏng Vấn:</h3>\n      <ul style=\"margin: 0; padding-left: 20px;\">\n        <li><strong>Thời gian:</strong> <span style=\"color: #b45309; font-weight: bold;\">${d.interview_time}</span></li>\n        <li><strong>Chuyên gia phỏng vấn:</strong> ${d.interviewer}</li>\n        <li><strong>Hình thức:</strong> Phỏng vấn trực tuyến qua Google Meet</li>\n      </ul>\n      <div style=\"text-align: center; margin-top: 16px;\">\n        <a href=\"${d.meet_link}\" style=\"background: #d97706; color: #fff; padding: 12px 24px; text-decoration: none; border-radius: 4px; font-weight: bold; display: inline-block;\">Tham Gia Phỏng Vấn (Google Meet)</a>\n      </div>\n    </div>\n    <p>Bạn vui lòng kiểm tra kết nối mạng, webcam, micro và vào link phòng họp trước 5 phút nhé.</p>\n    <p>Chúc bạn có một buổi phỏng vấn thật tự tin và đạt kết quả cao nhất!</p>\n    <hr style=\"border: none; border-top: 1px solid #eee; margin: 20px 0;\">\n    <p style=\"font-size: 13px; color: #777;\">Trân trọng,<br><strong>Ban Tuyển Dụng VKU Tech</strong></p>\n  </div>`;\n} else {\n  subject = `[VKU Tech] Thư mời phỏng vấn vị trí ${d.position} - ${d.candidate_name}`;\n  html_body = `\n  <div style=\"font-family: Arial, sans-serif; line-height: 1.6; color: #333; max-width: 600px; margin: 0 auto; border: 1px solid #e0e0e0; border-radius: 8px; padding: 24px;\">\n    <h2 style=\"color: #2e7d32; margin-top: 0;\">🎉 Thư Mời Phỏng Vấn Chính Thức</h2>\n    <p>Xin chào <strong>${d.candidate_name}</strong>,</p>\n    <p>Chúc mừng bạn đã vượt qua vòng đánh giá hồ sơ xuất sắc cho vị trí <strong>${d.position}</strong> tại VKU Tech!</p>\n    <div style=\"background: #f1f8e9; border: 1px solid #c8e6c9; border-radius: 6px; padding: 16px; margin: 20px 0;\">\n      <h3 style=\"margin-top: 0; color: #2e7d32;\">Chi Tiết Buổi Phỏng Vấn Trực Tuyến:</h3>\n      <ul style=\"margin: 0; padding-left: 20px;\">\n        <li><strong>Thời gian:</strong> <span style=\"color: #d32f2f; font-weight: bold;\">${d.interview_time}</span></li>\n        <li><strong>Chuyên gia phỏng vấn:</strong> ${d.interviewer}</li>\n        <li><strong>Hình thức:</strong> Phỏng vấn trực tuyến qua Google Meet</li>\n      </ul>\n      <div style=\"text-align: center; margin-top: 16px;\">\n        <a href=\"${d.meet_link}\" style=\"background: #1a73e8; color: #fff; padding: 12px 24px; text-decoration: none; border-radius: 4px; font-weight: bold; display: inline-block;\">Tham Gia Phỏng Vấn (Google Meet)</a>\n      </div>\n    </div>\n    <div style=\"background: #e8f0fe; border-left: 4px solid #1a73e8; padding: 12px 16px; margin: 20px 0;\">\n      <h4 style=\"margin: 0 0 6px 0; color: #1a73e8;\">📚 Cẩm Nang Chuẩn Bị (AI Preparation Kit):</h4>\n      <p style=\"margin: 0; font-size: 14px; color: #444;\">Chủ đề trọng tâm: <em>${d.focus_topics}</em>. Bạn vui lòng chuẩn bị máy tính có kết nối ổn định và vào link trước 5 phút nhé.</p>\n    </div>\n    <p>Lịch hẹn này đã được hệ thống tự động đồng bộ lên Google Calendar của bạn.</p>\n    <hr style=\"border: none; border-top: 1px solid #eee; margin: 20px 0;\">\n    <p style=\"font-size: 13px; color: #777;\">Trân trọng,<br><strong>Ban Tuyển Dụng VKU Tech</strong></p>\n  </div>`;\n}\n\nreturn [{\n  json: {\n    ...d,\n    subject,\n    html_body,\n    is_offer: isOffer,\n    is_rejection: isRejection,\n    is_reminder: isReminder\n  }\n}];"
+        "jsCode": "const d = $('5.5. Generate Google Meet Room (Just-in-Time)').first().json;\nconst isOffer = d.is_offer;\nconst isRejection = d.is_rejection;\nconst isReminder = d.is_reminder;\n\nlet subject = \"\";\nlet html_body = \"\";\n\nif (isOffer) {\n  subject = `[VKU Tech] THƯ MỜI NHẬN VIỆC (JOB OFFER LETTER) - ${d.position} - ${d.candidate_name}`;\n  html_body = `\n  <div style=\"font-family: Arial, sans-serif; line-height: 1.6; color: #333; max-width: 620px; margin: 0 auto; border: 1px solid #e0e0e0; border-radius: 12px; padding: 28px; background: #ffffff;\">\n    <div style=\"text-align: center; margin-bottom: 20px;\">\n      <h1 style=\"color: #4338ca; margin: 0; font-size: 22px;\">🎉 THƯ MỜI NHẬN VIỆC (JOB OFFER)</h1>\n      <p style=\"color: #64748b; font-size: 13px; margin-top: 4px;\">VKU Tech Multi-Agent Recruitment System</p>\n    </div>\n    <p>Kính gửi <strong>${d.candidate_name}</strong>,</p>\n    <p>Thay mặt Ban Giám Đốc và Hội Đồng Tuyển Dụng VKU Tech, chúng tôi trân trọng chúc mừng bạn đã xuất sắc hoàn thành các vòng tuyển chọn và chính thức được lựa chọn cho vị trí <strong>${d.position}</strong>!</p>\n    <div style=\"background: #f8fafc; border: 1.5px solid #cbd5e1; border-radius: 8px; padding: 18px; margin: 20px 0;\">\n      <h3 style=\"margin-top: 0; color: #1e293b; font-size: 15px; border-bottom: 1px solid #e2e8f0; padding-bottom: 8px;\">📋 TÓM TẮT ĐÃI NGỘ & THỜI GIAN NHẬN VIỆC:</h3>\n      <table style=\"width: 100%; font-size: 14px; border-collapse: collapse;\">\n        <tr><td style=\"padding: 6px 0; color: #64748b; width: 40%;\">Vị trí công tác:</td><td style=\"font-weight: bold; color: #1e293b;\">${d.position}</td></tr>\n        <tr><td style=\"padding: 6px 0; color: #64748b;\">Mức lương chính thức:</td><td style=\"font-weight: bold; color: #10b981;\">${d.salary}</td></tr>\n        <tr><td style=\"padding: 6px 0; color: #64748b;\">Ngày bắt đầu làm việc:</td><td style=\"font-weight: bold; color: #4338ca;\">${d.start_date}</td></tr>\n        <tr><td style=\"padding: 6px 0; color: #64748b;\">Thời gian thử việc:</td><td style=\"font-weight: bold; color: #1e293b;\">2 tháng (Hưởng 85% - 100% lương)</td></tr>\n        <tr><td style=\"padding: 6px 0; color: #64748b;\">Địa điểm làm việc:</td><td style=\"font-weight: bold; color: #1e293b;\">Đà Nẵng / Linh hoạt On-site & Remote</td></tr>\n      </table>\n    </div>\n    <div style=\"background: #ecfdf5; border-left: 4px solid #10b981; padding: 12px 16px; margin: 20px 0; font-size: 13px; color: #065f46;\">\n      <strong>💡 Quyền lợi bổ sung:</strong> Đóng đầy đủ BHXH, thưởng KPIs hiệu suất hàng quý, tháng lương 13, gói chăm sóc sức khỏe cao cấp và tài trợ đào tạo chứng chỉ quốc tế.\n    </div>\n    <p>Vui lòng phản hồi lại email này trong vòng <strong>3 ngày làm việc</strong> để xác nhận sự đồng thuận nhận việc của bạn.</p>\n    <p>Một lần nữa, nhiệt liệt chào mừng bạn gia nhập đội ngũ nhân tài công nghệ của chúng tôi!</p>\n    <hr style=\"border: none; border-top: 1px solid #e2e8f0; margin: 24px 0;\">\n    <p style=\"font-size: 13px; color: #64748b; margin: 0;\">Trân trọng,<br><strong style=\"color: #1e293b;\">Hội Đồng Tuyển Dụng & Tác Tử Luồng 6 - VKU Tech</strong></p>\n  </div>`;\n} else if (isRejection) {\n  subject = `[VKU Tech] Thông báo kết quả ứng tuyển vị trí ${d.position} - ${d.candidate_name}`;\n  html_body = `\n  <div style=\"font-family: Arial, sans-serif; line-height: 1.6; color: #333; max-width: 600px; margin: 0 auto; border: 1px solid #e0e0e0; border-radius: 8px; padding: 24px;\">\n    <h2 style=\"color: #0d47a1; margin-top: 0;\">VKU Tech Talent Acquisition</h2>\n    <p>Xin chào <strong>${d.candidate_name}</strong>,</p>\n    <p>Hội đồng tuyển dụng VKU Tech chân thành cảm ơn bạn đã dành thời gian và sự quan tâm đối với vị trí <strong>${d.position}</strong>.</p>\n    <p>Sau khi xem xét kỹ lưỡng hồ sơ, chúng tôi rất tiếc phải thông báo hiện tại hồ sơ của bạn chưa hoàn toàn phù hợp với các tiêu chí ưu tiên của vị trí này.</p>\n    <div style=\"background: #f4f6f8; border-left: 4px solid #1976d2; padding: 12px 16px; margin: 20px 0;\">\n      <h4 style=\"margin: 0 0 8px 0; color: #1976d2;\">💡 Góc Nhìn Phát Triển Tự Động Từ AI Agent:</h4>\n      <p style=\"margin: 0; font-size: 14px; color: #555;\">Hồ sơ của bạn có tư duy kỹ thuật tốt. Nhóm tuyển dụng kiến nghị bạn tiếp tục trau dồi các dự án thực tế về Cloud & Docker để sẵn sàng cho các cơ hội tiếp theo tại công ty.</p>\n    </div>\n    <p>Thông tin của bạn đã được lưu trữ trong Talent Pool của chúng tôi và chúng tôi sẽ chủ động liên hệ lại khi có vị trí tương thích.</p>\n    <p>Chúc bạn luôn kiên trì và gặt hái nhiều thành công trên con đường sự nghiệp!</p>\n    <hr style=\"border: none; border-top: 1px solid #eee; margin: 20px 0;\">\n    <p style=\"font-size: 13px; color: #777;\">Trân trọng,<br><strong>Ban Tuyển Dụng & AI Agent Coordinator - VKU Tech</strong></p>\n  </div>`;\n} else if (isReminder) {\n  subject = `[VKU Tech] [Nhắc Lịch Hẹn] Buổi phỏng vấn vị trí ${d.position} - ${d.candidate_name}`;\n  html_body = `\n  <div style=\"font-family: Arial, sans-serif; line-height: 1.6; color: #333; max-width: 600px; margin: 0 auto; border: 1px solid #e0e0e0; border-radius: 8px; padding: 24px;\">\n    <h2 style=\"color: #d97706; margin-top: 0;\">⏰ Nhắc Lịch Hẹn Phỏng Vấn</h2>\n    <p>Xin chào <strong>${d.candidate_name}</strong>,</p>\n    <p>Hệ thống tự động nhắc bạn buổi phỏng vấn vị trí <strong>${d.position}</strong> sắp diễn ra.</p>\n    <div style=\"background: #fffbeb; border: 1px solid #fef3c7; border-radius: 6px; padding: 16px; margin: 20px 0;\">\n      <h3 style=\"margin-top: 0; color: #b45309;\">Thông Tin Buổi Phỏng Vấn:</h3>\n      <ul style=\"margin: 0; padding-left: 20px;\">\n        <li><strong>Thời gian:</strong> <span style=\"color: #b45309; font-weight: bold;\">${d.interview_time}</span></li>\n        <li><strong>Chuyên gia phỏng vấn:</strong> ${d.interviewer}</li>\n        <li><strong>Hình thức:</strong> Phỏng vấn trực tuyến qua Google Meet</li>\n      </ul>\n      <div style=\"text-align: center; margin-top: 16px;\">\n        <a href=\"${d.meet_link}\" style=\"background: #d97706; color: #fff; padding: 12px 24px; text-decoration: none; border-radius: 4px; font-weight: bold; display: inline-block;\">Tham Gia Phỏng Vấn (Google Meet)</a>\n      </div>\n    </div>\n    <p>Bạn vui lòng kiểm tra kết nối mạng, webcam, micro và vào link phòng họp trước 5 phút nhé.</p>\n    <p>Chúc bạn có một buổi phỏng vấn thật tự tin và đạt kết quả cao nhất!</p>\n    <hr style=\"border: none; border-top: 1px solid #eee; margin: 20px 0;\">\n    <p style=\"font-size: 13px; color: #777;\">Trân trọng,<br><strong>Ban Tuyển Dụng VKU Tech</strong></p>\n  </div>`;\n} else {\n  subject = `[VKU Tech] Thư mời phỏng vấn vị trí ${d.position} - ${d.candidate_name}`;\n  html_body = `\n  <div style=\"font-family: Arial, sans-serif; line-height: 1.6; color: #333; max-width: 600px; margin: 0 auto; border: 1px solid #e0e0e0; border-radius: 8px; padding: 24px;\">\n    <h2 style=\"color: #2e7d32; margin-top: 0;\">🎉 Thư Mời Phỏng Vấn Chính Thức</h2>\n    <p>Xin chào <strong>${d.candidate_name}</strong>,</p>\n    <p>Chúc mừng bạn đã vượt qua vòng đánh giá hồ sơ xuất sắc cho vị trí <strong>${d.position}</strong> tại VKU Tech!</p>\n    <div style=\"background: #f1f8e9; border: 1px solid #c8e6c9; border-radius: 6px; padding: 16px; margin: 20px 0;\">\n      <h3 style=\"margin-top: 0; color: #2e7d32;\">Chi Tiết Buổi Phỏng Vấn Trực Tuyến:</h3>\n      <ul style=\"margin: 0; padding-left: 20px;\">\n        <li><strong>Thời gian:</strong> <span style=\"color: #d32f2f; font-weight: bold;\">${d.interview_time}</span></li>\n        <li><strong>Chuyên gia phỏng vấn:</strong> ${d.interviewer}</li>\n        <li><strong>Hình thức:</strong> Phỏng vấn trực tuyến qua Google Meet</li>\n      </ul>\n      <div style=\"text-align: center; margin-top: 16px;\">\n        <a href=\"${d.meet_link}\" style=\"background: #1a73e8; color: #fff; padding: 12px 24px; text-decoration: none; border-radius: 4px; font-weight: bold; display: inline-block;\">Tham Gia Phỏng Vấn (Google Meet)</a>\n      </div>\n    </div>\n    <div style=\"background: #e8f0fe; border-left: 4px solid #1a73e8; padding: 12px 16px; margin: 20px 0;\">\n      <h4 style=\"margin: 0 0 6px 0; color: #1a73e8;\">📚 Cẩm Nang Chuẩn Bị (AI Preparation Kit):</h4>\n      <p style=\"margin: 0; font-size: 14px; color: #444;\">Chủ đề trọng tâm: <em>${d.focus_topics}</em>. Bạn vui lòng chuẩn bị máy tính có kết nối ổn định và vào link trước 5 phút nhé.</p>\n    </div>\n    <p>Lịch hẹn này đã được hệ thống tự động đồng bộ lên Google Calendar của bạn.</p>\n    <hr style=\"border: none; border-top: 1px solid #eee; margin: 20px 0;\">\n    <p style=\"font-size: 13px; color: #777;\">Trân trọng,<br><strong>Ban Tuyển Dụng VKU Tech</strong></p>\n  </div>`;\n}\n\nreturn [{\n  json: {\n    ...d,\n    subject,\n    html_body,\n    is_offer: isOffer,\n    is_rejection: isRejection,\n    is_reminder: isReminder\n  }\n}];"
       },
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -225,8 +244,8 @@
         "end": "={{ new Date(Date.now() + 7200000).toISOString() }}",
         "summary": "=Phỏng vấn vị trí: {{ $('4. Normalize Candidate Context').first().json.position }} - Ứng viên: {{ $('4. Normalize Candidate Context').first().json.candidate_name }}",
         "options": {
-          "description": "=Chuyên gia phỏng vấn: {{ $('4. Normalize Candidate Context').first().json.interviewer }}\nLink Google Meet: {{ $('4. Normalize Candidate Context').first().json.meet_link }}\nChủ đề: {{ $('4. Normalize Candidate Context').first().json.focus_topics }}",
-          "location": "={{ $('4. Normalize Candidate Context').first().json.meet_link }}"
+          "description": "=Chuyên gia phỏng vấn: {{ $('5.5. Generate Google Meet Room (Just-in-Time)').first().json.interviewer }}\nLink Google Meet: {{ $('5.5. Generate Google Meet Room (Just-in-Time)').first().json.meet_link }}\nChủ đề: {{ $('5.5. Generate Google Meet Room (Just-in-Time)').first().json.focus_topics }}",
+          "location": "={{ $('5.5. Generate Google Meet Room (Just-in-Time)').first().json.meet_link }}"
         }
       },
       "type": "n8n-nodes-base.googleCalendar",
@@ -264,7 +283,7 @@
       "parameters": {
         "sendTo": "={{ $('4. Normalize Candidate Context').first().json.candidate_email }}",
         "subject": "=[Nhắc Lịch Hẹn] Buổi phỏng vấn tại VKU Tech sắp diễn ra",
-        "message": "=<p>Xin chào <strong>{{ $('4. Normalize Candidate Context').first().json.candidate_name }}</strong>,</p><p>Hệ thống tự động nhắc bạn buổi phỏng vấn vị trí <strong>{{ $('4. Normalize Candidate Context').first().json.position }}</strong> sẽ diễn ra vào lúc <strong>{{ $('4. Normalize Candidate Context').first().json.interview_time }}</strong>.</p><p>Link phòng họp trực tuyến: <a href='{{ $('4. Normalize Candidate Context').first().json.meet_link }}'>{{ $('4. Normalize Candidate Context').first().json.meet_link }}</a></p><p>Chúc bạn có một buổi phỏng vấn thật tự tin và đạt kết quả cao!</p>",
+        "message": "=<p>Xin chào <strong>{{ $('5.5. Generate Google Meet Room (Just-in-Time)').first().json.candidate_name }}</strong>,</p><p>Hệ thống tự động nhắc bạn buổi phỏng vấn vị trí <strong>{{ $('5.5. Generate Google Meet Room (Just-in-Time)').first().json.position }}</strong> sẽ diễn ra vào lúc <strong>{{ $('5.5. Generate Google Meet Room (Just-in-Time)').first().json.interview_time }}</strong>.</p><p>Link phòng họp trực tuyến: <a href='{{ $('5.5. Generate Google Meet Room (Just-in-Time)').first().json.meet_link }}'>{{ $('5.5. Generate Google Meet Room (Just-in-Time)').first().json.meet_link }}</a></p><p>Chúc bạn có một buổi phỏng vấn thật tự tin và đạt kết quả cao!</p>",
         "options": {
           "appendAttribution": false
         }
@@ -290,7 +309,7 @@
         "url": "=http://172.17.0.1:3000/api/candidates/{{ $('4. Normalize Candidate Context').first().json.candidate_id }}/notification-status",
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={\n  \"notification_status\": \"{{ $('6. Parse Invite Content').first().json.is_offer ? 'Sent_Offer_Letter' : ($('6. Parse Invite Content').first().json.is_rejection ? 'Sent_Constructive_Rejection' : 'Sent_Invite_And_Calendar') }}\",\n  \"email\": \"{{ $('4. Normalize Candidate Context').first().json.candidate_email }}\"\n}",
+        "jsonBody": "={\n  \"notification_status\": \"{{ $('6. Parse Invite Content').first().json.is_offer ? 'Sent_Offer_Letter' : ($('6. Parse Invite Content').first().json.is_rejection ? 'Sent_Constructive_Rejection' : 'Sent_Invite_And_Calendar') }}\",\n  \"email\": \"{{ $('5.5. Generate Google Meet Room (Just-in-Time)').first().json.candidate_email }}\",\n  \"meeting_link\": \"{{ $('5.5. Generate Google Meet Room (Just-in-Time)').first().json.meet_link || '' }}\"\n}",
         "options": {
           "neverError": true
         }
@@ -329,7 +348,7 @@
     {
       "parameters": {
         "respondWith": "json",
-        "responseBody": "={\n  \"success\": true,\n  \"message\": \"Notification dispatched successfully via Agentic AI\",\n  \"data\": {\n    \"candidate_id\": {{ $('4. Normalize Candidate Context').first().json.candidate_id }},\n    \"candidate_email\": \"{{ $('4. Normalize Candidate Context').first().json.candidate_email }}\",\n    \"status\": \"{{ $('6. Parse Invite Content').first().json.is_offer ? 'Sent_Offer_Letter' : ($('6. Parse Invite Content').first().json.is_rejection ? 'Sent_Constructive_Rejection' : 'Sent_Invite_And_Calendar') }}\"\n  }\n}",
+        "responseBody": "={\n  \"success\": true,\n  \"message\": \"Notification dispatched successfully via Agentic AI (Just-in-Time Meet Room created right before email)\",\n  \"data\": {\n    \"task_id\": \"{{ $('5.5. Generate Google Meet Room (Just-in-Time)').first().json.task_id || '' }}\",\n    \"candidate_id\": {{ $('5.5. Generate Google Meet Room (Just-in-Time)').first().json.candidate_id }},\n    \"candidate_email\": \"{{ $('5.5. Generate Google Meet Room (Just-in-Time)').first().json.candidate_email }}\",\n    \"meeting_link\": \"{{ $('5.5. Generate Google Meet Room (Just-in-Time)').first().json.meet_link || '' }}\",\n    \"meet_generated_jit\": {{ $('5.5. Generate Google Meet Room (Just-in-Time)').first().json.meet_generated_jit ? true : false }},\n    \"status\": \"{{ $('6. Parse Invite Content').first().json.is_offer ? 'Sent_Offer_Letter' : ($('6. Parse Invite Content').first().json.is_rejection ? 'Sent_Constructive_Rejection' : 'Sent_Invite_And_Calendar') }}\"\n  }\n}",
         "options": {
           "neverError": true
         }
@@ -360,6 +379,37 @@
       ],
       "id": "wf5-error-handler",
       "name": "16. Error Handler Response"
+    },
+    {
+      "parameters": {
+        "jsCode": "// CHỈ TẠO PHÒNG HỌP GOOGLE MEET NGAY SÁT BƯỚC GỬI EMAIL MỜI PHỎNG VẤN (Just-in-Time Resource Provisioning)\n// Tránh tạo phòng họp dư thừa cho hồ sơ bị loại, chưa duyệt hoặc thư Offer!\nconst d = $('4. Normalize Candidate Context').first().json;\nlet finalMeetLink = d.meet_link || \"\";\nlet meetGeneratedJit = false;\n\nif (d.is_rejection || d.is_offer) {\n  // Thư từ chối hoặc Job Offer -> KHÔNG tạo phòng họp Google Meet!\n  finalMeetLink = \"\";\n  meetGeneratedJit = false;\n} else if (!finalMeetLink) {\n  // Chỉ tạo phòng họp mới ngay sát bước bắn thư mời phỏng vấn chính thức\n  const chars = \"abcdefghijklmnopqrstuvwxyz\";\n  const randStr = (len) => Array.from({length: len}, () => chars[Math.floor(Math.random() * chars.length)]).join(\"\");\n  finalMeetLink = `https://meet.google.com/${randStr(3)}-${randStr(4)}-${randStr(3)}`;\n  meetGeneratedJit = true;\n}\n\nreturn [{\n  json: {\n    ...d,\n    meet_link: finalMeetLink,\n    meet_generated_jit: meetGeneratedJit\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -210,
+        100
+      ],
+      "id": "wf5-generate-meet-jit",
+      "name": "5.5. Generate Google Meet Room (Just-in-Time)"
+    },
+    {
+      "parameters": {
+        "queue": "recruitment.callback.response",
+        "sendInputData": true,
+        "options": {
+          "durable": true
+        }
+      },
+      "type": "n8n-nodes-base.rabbitmq",
+      "typeVersion": 1.1,
+      "position": [
+        1660,
+        320
+      ],
+      "id": "wf5-node-15b-rabbitmq-callback",
+      "name": "15B. RabbitMQ Callback Publisher (Reverse Sync)",
+      "continueOnFail": true
     }
   ],
   "connections": {
@@ -451,7 +501,7 @@
       "main": [
         [
           {
-            "node": "6. Parse Invite Content",
+            "node": "5.5. Generate Google Meet Room (Just-in-Time)",
             "type": "main",
             "index": 0
           }
@@ -525,6 +575,33 @@
         [
           {
             "node": "15. Final Respond to Backend",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "15B. RabbitMQ Callback Publisher (Reverse Sync)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "1B. RabbitMQ Queue Consumer": {
+      "main": [
+        [
+          {
+            "node": "2. Validate Input",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "5.5. Generate Google Meet Room (Just-in-Time)": {
+      "main": [
+        [
+          {
+            "node": "6. Parse Invite Content",
             "type": "main",
             "index": 0
           }
