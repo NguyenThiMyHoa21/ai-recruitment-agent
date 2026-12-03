@@ -28,37 +28,47 @@ kill -9 $(lsof -t -i:3000) 2>/dev/null || true
 nohup node backend/server.js > backend.log 2>&1 &
 echo "   ✅ Backend cục bộ đã chạy!"
 
-# 3. Khởi động Cloudflare Tunnel chạy ngầm kết nối lên Render
-echo "🌐 3. Tạo đường hầm kết nối Cloudflare lên Render..."
+# 3. Khởi động 2 đường hầm Cloudflare Tunnel chạy ngầm (n8n: 5678 & RabbitMQ: 15672) kết nối lên Render (.com)
+echo "🌐 3. Tạo đường hầm kết nối Cloudflare cho n8n & RabbitMQ lên Render..."
 pkill -f "cloudflared tunnel" 2>/dev/null || true
 sleep 1
-rm -f /tmp/tunnel.log
+rm -f /tmp/tunnel.log /tmp/rabbit-tunnel.log
 
 nohup cloudflared tunnel --url http://localhost:5678 > /tmp/tunnel.log 2>&1 &
+nohup cloudflared tunnel --url http://localhost:15672 > /tmp/rabbit-tunnel.log 2>&1 &
 
 echo "⏳ Đang kết nối mạng Cloudflare để cấp link công khai mới..."
 NEW_URL=""
+RABBIT_URL=""
 for i in {1..20}; do
     sleep 1
-    NEW_URL=$(grep -oE 'https://[a-zA-Z0-9-]+\.trycloudflare\.com' /tmp/tunnel.log 2>/dev/null | grep -v 'api.trycloudflare.com' | head -n 1 || true)
-    if [ -n "$NEW_URL" ]; then
+    if [ -z "$NEW_URL" ]; then
+        NEW_URL=$(grep -oE 'https://[a-zA-Z0-9-]+\.trycloudflare\.com' /tmp/tunnel.log 2>/dev/null | grep -v 'api.trycloudflare.com' | head -n 1 || true)
+    fi
+    if [ -z "$RABBIT_URL" ]; then
+        RABBIT_URL=$(grep -oE 'https://[a-zA-Z0-9-]+\.trycloudflare\.com' /tmp/rabbit-tunnel.log 2>/dev/null | grep -v 'api.trycloudflare.com' | head -n 1 || true)
+    fi
+    if [ -n "$NEW_URL" ] && [ -n "$RABBIT_URL" ]; then
         break
     fi
 done
 
 if [ -z "$NEW_URL" ]; then
-    echo "❌ Chưa lấy được link Cloudflare hợp lệ (hoặc đường hầm đang thử kết nối lại)."
+    echo "❌ Chưa lấy được link Cloudflare hợp lệ cho n8n."
     echo "👉 Kiểm tra log tại /tmp/tunnel.log hoặc thử chạy lại script sau 5 giây."
     exit 1
 fi
 
 echo "=========================================================="
-echo "🎉 LINK CLOUDFLARE MỚI CHO N8N LÀ:"
-echo "👉 $NEW_URL"
+echo "🎉 LINK CLOUDFLARE MỚI CHO N8N      : $NEW_URL"
+echo "🐰 LINK CLOUDFLARE MỚI CHO RABBITMQ : ${RABBIT_URL:-(chưa kết nối, tự dùng chế độ dự phòng)}"
 echo "=========================================================="
 
-echo "⚙️  4. Cập nhật link mới vào backend/server.js..."
+echo "⚙️  4. Cập nhật link mới vào backend/server.js & backend/queue-service.js..."
 sed -i -E "s|https://[a-zA-Z0-9.-]*\.trycloudflare\.com|$NEW_URL|g" backend/server.js
+if [ -n "$RABBIT_URL" ]; then
+    sed -i -E "s|https://[a-zA-Z0-9.-]*\.trycloudflare\.com|$RABBIT_URL|g" backend/queue-service.js
+fi
 
 echo "🚀 5. Tự động đồng bộ lên GitHub (Render redeploy & cập nhật Cổng ứng viên)..."
 git add backend/server.js backend/queue-service.js backend/pdf-parser.js backend/data-store.js backend/data/*.json frontend/script.js frontend/index.html frontend/candidate-portal.html frontend/recruitment-report.html frontend/interview-management.html docker-compose.yml workflows/workflow-*.json run-cloud-tunnel.sh

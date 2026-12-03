@@ -27,7 +27,7 @@ const DATA_DIR = path.join(__dirname, "data");
 const TASKS_FILE = path.join(DATA_DIR, "queue_tasks.json");
 
 const RABBITMQ_URL = process.env.RABBITMQ_URL || "amqp://recruitment:recruitment123@127.0.0.1:5672";
-const RABBITMQ_HTTP_URL = process.env.RABBITMQ_HTTP_URL || "http://127.0.0.1:15672";
+const RABBITMQ_HTTP_URL = process.env.RABBITMQ_HTTP_URL || (process.env.RENDER ? "https://rabbitmq-tunnel-placeholder.trycloudflare.com" : "http://127.0.0.1:15672");
 const RABBITMQ_USER = process.env.RABBITMQ_USER || "recruitment";
 const RABBITMQ_PASS = process.env.RABBITMQ_PASS || "recruitment123";
 const N8N_DIRECT_RABBITMQ = process.env.N8N_DIRECT_RABBITMQ === "true";
@@ -129,19 +129,19 @@ function listTasks(limit = 30) {
 // KẾT NỐI RABBITMQ (AMQP NATIVE HOẶC HTTP MANAGEMENT FALLBACK)
 // =====================================================================
 async function ensureRabbitMqQueuesHttp() {
-    const authHeader = "Basic " + Buffer.from(`${RABBITMQ_USER}:${RABBITMQ_PASS}`).toString("base64");
-    const allQueues = Object.values(QUEUES);
-    for (const q of allQueues) {
-        await fetch(`${RABBITMQ_HTTP_URL}/api/queues/%2F/${encodeURIComponent(q)}`, {
-            method: "PUT",
-            headers: {
-                "Authorization": authHeader,
-                "Content-Type": "application/json"
-            },
-            signal: AbortSignal.timeout(2500),
-            body: JSON.stringify({ durable: true, auto_delete: false })
-        });
+    if (!RABBITMQ_HTTP_URL || RABBITMQ_HTTP_URL.includes("placeholder")) {
+        throw new Error("RABBITMQ_HTTP_URL chưa được cấu hình");
     }
+    const authHeader = "Basic " + Buffer.from(`${RABBITMQ_USER}:${RABBITMQ_PASS}`).toString("base64");
+    const resp = await fetch(`${RABBITMQ_HTTP_URL}/api/overview`, {
+        method: "GET",
+        headers: { "Authorization": authHeader },
+        signal: AbortSignal.timeout(4000)
+    });
+    if (!resp.ok) {
+        throw new Error(`RabbitMQ HTTP API trả về ${resp.status}`);
+    }
+    return true;
 }
 
 async function publishRabbitMqHttp(queueName, messageObj) {
@@ -193,6 +193,12 @@ async function startAmqpConsumers() {
                 if (!msg) return;
                 try {
                     const envelope = JSON.parse(msg.content.toString("utf8"));
+                    // Nếu message được đẩy từ Render Cloud (.com) qua RabbitMQ HTTP Bridge -> ghi nhận & ack gọn, tránh chạy trùng 2 lần!
+                    if (envelope && envelope.origin === "render-cloud") {
+                        console.log(`☁️  [QueueService] Đã nhận & ack message từ Render Cloud tại ${q} (${envelope.task_id})`);
+                        amqpChannel.ack(msg);
+                        return;
+                    }
                     await executeWorkerEnvelope(q, envelope);
                     amqpChannel.ack(msg);
                 } catch (err) {
@@ -427,6 +433,7 @@ async function enqueueTask({ workflow, queue, payload }) {
     const envelope = {
         task_id: task.taskId,
         workflow,
+        origin: process.env.RENDER ? "render-cloud" : "local",
         reply_to: QUEUES.CALLBACK_RESPONSE,
         enqueued_at: task.created_at,
         payload
