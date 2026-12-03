@@ -1041,16 +1041,17 @@
               if (r.isConfirmed) {
                 Swal.fire({
                   icon: isApproved ? 'success' : 'info',
-                  title: isApproved ? '🎉 Kết Quả Từ Callback Queue: Đạt Sơ Loại!' : '📋 Kết Quả Từ Callback Queue',
+                  title: isApproved ? '🎉 Chúc Mừng! Hồ Sơ Đạt Sơ Loại' : '📋 Kết Quả Thẩm Định Hồ Sơ',
                   html: `
                     <div class="text-left space-y-2 text-sm">
                       <p><b>Ứng viên:</b> ${payload.candidate_name} · <b>Vị trí:</b> ${payload.position}</p>
-                      <p><b>Điểm AI:</b> <span class="font-bold">${score} / 100</span> (${isApproved ? '🟢 Đạt sơ loại - Chờ HR xếp lịch' : '🔴 Chưa phù hợp chuyên môn'})</p>
+                      <p><b>Điểm đánh giá AI:</b> <span class="font-bold">${score} / 100</span> (${isApproved ? '🟢 Đạt sơ loại – Chờ xếp lịch phỏng vấn' : '🔴 Chưa phù hợp chuyên môn'})</p>
                       <p class="text-xs text-slate-600"><b>Nhận xét AI:</b> ${candData.ai_evaluation || ''}</p>
-                      <p class="text-[11px] text-slate-400">Mã tác vụ RabbitMQ: ${taskId}</p>
+                      <p class="text-[11px] text-slate-400">Mã tra cứu: ${taskId}</p>
                     </div>
                   `,
-                  confirmButtonColor: '#4f46e5'
+                  confirmButtonColor: '#4f46e5',
+                  confirmButtonText: 'Đóng'
                 });
               }
             });
@@ -1132,39 +1133,35 @@
         const modal = bootstrap.Modal.getInstance(modalEl);
         if (modal) modal.hide();
 
-        // CHẾ ĐỘ BẤT ĐỒNG BỘ (202 Accepted - RabbitMQ Queue): Phản hồi ngay lập tức (< 100ms), AI chấm ngầm!
+        // CHẾ ĐỘ BẤT ĐỒNG BỘ (202 Accepted - Xử lý ngầm qua hàng đợi): Phản hồi ngay lập tức (< 100ms) với ngôn ngữ thân thiện cho ứng viên!
         if ((data.async || res.status === 202) && data.taskId) {
           Swal.fire({
             icon: 'success',
-            title: '⚡ Đơn Ứng Tuyển Đã Được Tiếp Nhận!',
+            title: '🎉 Tiếp Nhận Hồ Sơ Thành Công!',
             html: `
               <div class="text-left space-y-3 text-sm">
-                <p>Cảm ơn <b>${payload.candidate_name}</b> đã ứng tuyển vị trí <b>${payload.position}</b>.</p>
-                <div class="p-3.5 rounded-xl border bg-indigo-50 text-indigo-900 border-indigo-200 text-xs space-y-1.5">
+                <p>Cảm ơn <b>${payload.candidate_name}</b> đã ứng tuyển vị trí <b>${payload.position}</b> tại VKU Tech.</p>
+                <div class="p-3.5 rounded-xl border bg-emerald-50/70 text-slate-800 border-emerald-200 text-xs space-y-2">
                   <div class="flex items-center justify-between">
-                    <span class="font-bold">Trạng thái xử lý:</span>
-                    <span class="font-bold text-emerald-700">✅ Đã vào hàng đợi bất đồng bộ</span>
+                    <span class="font-semibold text-slate-600">Trạng thái:</span>
+                    <span class="font-bold text-emerald-700">✅ Đã tiếp nhận – Đang thẩm định tự động</span>
                   </div>
                   <div class="flex items-center justify-between">
-                    <span class="font-bold">Mã tác vụ (Task ID):</span>
-                    <span class="font-mono font-bold">${data.taskId}</span>
+                    <span class="font-semibold text-slate-600">Mã tra cứu hồ sơ:</span>
+                    <span class="font-mono font-bold text-indigo-700">${data.taskId}</span>
                   </div>
                   <div class="flex items-center justify-between">
-                    <span class="font-bold">Hàng đợi (Queue):</span>
-                    <span class="font-mono">${data.queue || 'wf2.cv_screening.request'}</span>
-                  </div>
-                  <div class="flex items-center justify-between">
-                    <span class="font-bold">Broker / Cơ chế:</span>
-                    <span class="font-semibold">${data.broker || 'RabbitMQ'} · ${payload.pdf_parse_method}</span>
+                    <span class="font-semibold text-slate-600">Email nhận kết quả:</span>
+                    <span class="font-semibold text-slate-800">${payload.candidate_email}</span>
                   </div>
                 </div>
-                <p class="text-xs text-slate-500">
-                  Hệ thống AI Gemini đang thẩm định CV <b>chạy ngầm</b> (bạn không cần chờ đợi trên trang). Kết quả đánh giá sẽ tự động đồng bộ qua <b>Callback Queue</b> và thông báo tới email: <b>${payload.candidate_email}</b>.
+                <p class="text-xs text-slate-500 leading-relaxed">
+                  Hồ sơ của bạn đang được hệ thống AI đánh giá tự động ở chế độ nền — bạn <b>không cần chờ đợi trên trang</b>. Kết quả chi tiết và lịch phỏng vấn (nếu đạt) sẽ được gửi trực tiếp về email của bạn ngay khi hoàn tất!
                 </p>
               </div>
             `,
             confirmButtonColor: '#4f46e5',
-            confirmButtonText: 'Tuyệt vời!',
+            confirmButtonText: 'Hoàn tất',
             customClass: { popup: 'rounded-2xl' }
           });
 

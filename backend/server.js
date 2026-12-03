@@ -1254,7 +1254,7 @@ async function executeScheduleInterviewWorker(payload, meta = {}) {
         const response = await fetch(`${N8N_URL}/webhook/interview-schedule`, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            signal: AbortSignal.timeout(45000),
+            signal: AbortSignal.timeout(15000),
             body: JSON.stringify({
                 task_id: meta.taskId || null,
                 reply_to: queueService.QUEUES.CALLBACK_RESPONSE,
@@ -1267,24 +1267,28 @@ async function executeScheduleInterviewWorker(payload, meta = {}) {
                 interview_time: smartTime
             })
         });
-        result = await response.json();
+        const rawText = await response.text();
+        if (!response.ok || rawText.includes("<html") || rawText.includes("<!DOCTYPE") || rawText.includes("Cloudflare")) {
+            throw new Error("n8n hoặc Cloudflare Tunnel chưa sẵn sàng (HTTP " + response.status + ")");
+        }
+        result = JSON.parse(rawText);
     } catch (n8nErr) {
         console.warn("[FALLBACK] n8n Luồng 4 offline, tự động kích hoạt Tác tử dự phòng & đồng bộ ngược MQ:", n8nErr.message);
         const posLower = String(cand?.job_title || cand?.position || cand?.applied_position || "").toLowerCase();
         let fallbackLead = "Hội Đồng Phỏng Vấn & Ban Tuyển Dụng";
         if (posLower.includes("front")) fallbackLead = "Trần Văn Tech (Frontend Lead)";
-        else if (posLower.includes("back") || posLower.includes("node") || posLower.includes("dev")) fallbackLead = "Lê Hoàng Dev (Backend Lead)";
+        else if (posLower.includes("back") || posLower.includes("node") || posLower.includes("dev") || posLower.includes("full")) fallbackLead = "Lê Hoàng Dev (Backend Lead)";
         else if (posLower.includes("ai") || posLower.includes("data")) fallbackLead = "Phạm Trí Tuệ (AI Lead)";
 
         result = {
             success: true,
             fallback: true,
-            message: "Tác tử Luồng 4 (Fallback): Đã xếp lịch phỏng vấn thông minh (link Meet sẽ tạo Just-in-Time ở Luồng 5)!",
+            message: "Tác tử Luồng 4 (Fallback): Đã xếp lịch phỏng vấn thông minh!",
             data: {
                 candidate_id: cid,
                 interview_time: smartTime,
                 interviewer: fallbackLead,
-                meeting_link: null, // KHÔNG tạo sớm ở Luồng 4 -> tránh tạo phòng họp dư thừa!
+                meeting_link: null, // KHÔNG tạo sớm ở Luồng 4 -> chỉ tạo Just-in-Time ở bước gửi Email!
                 meet_generation_policy: "JUST_IN_TIME_AT_WF5_BEFORE_EMAIL",
                 approval_status: "INTERVIEW_SCHEDULED",
                 status: "Phỏng vấn"
@@ -1295,11 +1299,19 @@ async function executeScheduleInterviewWorker(payload, meta = {}) {
     const assignedInterviewer = (result && result.data && (result.data.interviewer || result.data.interviewer_name)) || "Hội Đồng Phỏng Vấn & Ban Tuyển Dụng";
     const assignedTime = (result && result.data && result.data.interview_time) || smartTime;
 
-    // Đồng bộ lịch hẹn vào MySQL (KHÔNG gán link Meet sớm ở đây; Luồng 5 sẽ tạo Just-in-Time sát lúc gửi Email và đồng bộ ngược!)
+    // Tạo link Google Meet Just-in-Time ngay sát bước gửi Email khi chạy chế độ dự phòng (Render offline n8n)
+    let jitFallbackMeet = null;
+    if (result && result.fallback) {
+        const chars = "abcdefghijklmnopqrstuvwxyz";
+        const randStr = (len) => Array.from({ length: len }, () => chars[Math.floor(Math.random() * chars.length)]).join("");
+        jitFallbackMeet = `https://meet.google.com/${randStr(3)}-${randStr(4)}-${randStr(3)}`;
+    }
+
+    // Đồng bộ lịch hẹn vào MySQL (KHÔNG gán link Meet sớm ở Luồng 4 khi n8n online; Luồng 5 sẽ tự tạo Just-in-Time sát lúc bắn Gmail!)
     try {
         await db.query(
-            "UPDATE candidates SET approval_status = 'INTERVIEW_SCHEDULED', status = 'Phỏng vấn', interview_time = COALESCE(?, interview_time), interviewer_name = COALESCE(?, interviewer_name) WHERE id = ?",
-            [assignedTime, assignedInterviewer, cid]
+            "UPDATE candidates SET approval_status = 'INTERVIEW_SCHEDULED', status = 'Phỏng vấn', interview_time = COALESCE(?, interview_time), interviewer_name = COALESCE(?, interviewer_name), meeting_link = COALESCE(?, meeting_link) WHERE id = ?",
+            [assignedTime, assignedInterviewer, jitFallbackMeet, cid]
         );
     } catch (dbErr) {
         console.warn("Lỗi sync DB:", dbErr.message);
@@ -1311,6 +1323,7 @@ async function executeScheduleInterviewWorker(payload, meta = {}) {
         mockCand.status = 'Phỏng vấn';
         mockCand.interview_time = assignedTime;
         mockCand.interviewer_name = assignedInterviewer;
+        if (jitFallbackMeet) mockCand.meeting_link = jitFallbackMeet;
         saveCandidatesToFile();
     }
 

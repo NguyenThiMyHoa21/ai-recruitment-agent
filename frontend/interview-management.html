@@ -1231,7 +1231,7 @@
 
     function pollScheduleTask(taskId, candidateId) {
       let attempts = 0;
-      const maxAttempts = 30;
+      const maxAttempts = 25;
       const timer = setInterval(async () => {
         attempts++;
         try {
@@ -1242,24 +1242,24 @@
           if (!task) return;
           if (task.status === 'COMPLETED' || task.status === 'FAILED' || attempts >= maxAttempts) {
             clearInterval(timer);
-            fetchCandidates();
+            await fetchCandidates();
             if (task.status === 'COMPLETED') {
-              showToast(`✅ Callback Queue (${taskId}): Đã hoàn tất xếp lịch & gửi thư mời ứng viên #${candidateId}!`, true);
+              showToast(`✅ Đã xếp lịch phỏng vấn & gửi thư mời thành công cho ứng viên #${candidateId}!`, true);
             }
           }
         } catch (e) {
           if (attempts >= maxAttempts) clearInterval(timer);
         }
-      }, 2000);
+      }, 1000);
     }
 
-    // Xếp lịch phỏng vấn qua Luồng 4 (Bất đồng bộ qua RabbitMQ Queue + Link Meet Just-in-Time ở Luồng 5)
+    // Xếp lịch phỏng vấn qua Luồng 4 (Bất đồng bộ qua hàng đợi + Link Meet Just-in-Time ở Luồng 5)
     document.addEventListener('click', async (e) => {
       const btn = e.target.closest('.btn-schedule');
       if (btn) {
         const candidateId = btn.getAttribute('data-id');
         const cell = document.getElementById('schedule-cell-' + candidateId);
-        if (cell) cell.innerHTML = '<span class="text-indigo-600 text-xs font-bold flex items-center gap-1.5"><i class="fa-solid fa-bolt"></i> Đang đẩy vào RabbitMQ Queue...</span>';
+        if (cell) cell.innerHTML = '<span class="text-indigo-600 text-xs font-bold flex items-center gap-1.5"><i class="fa-solid fa-circle-notch fa-spin"></i> Đang tiếp nhận...</span>';
 
         try {
           const res = await fetch(`${API_BASE}/api/schedule-interview`, {
@@ -1271,12 +1271,12 @@
           if ((result.async || res.status === 202) && result.taskId) {
             Swal.fire({
               icon: 'success',
-              title: '⚡ Đã Đưa Vào Hàng Đợi Xếp Lịch!',
-              html: `Lệnh xếp lịch ứng viên <b>#${candidateId}</b> đã được tiếp nhận ngay (<code>${result.taskId}</code>).<br><span class="text-xs text-slate-500">Tác tử Luồng 4 đang chọn Lead chạy ngầm qua <b>${result.broker || 'RabbitMQ'}</b> và chỉ tạo link Google Meet sát lúc bắn Email ở Luồng 5!</span>`,
-              timer: 3500,
+              title: '✅ Đã Tiếp Nhận Yêu Cầu Xếp Lịch!',
+              html: `Hệ thống đang tự động chọn chuyên gia phỏng vấn và gửi thư mời kèm link Google Meet cho ứng viên <b>#${candidateId}</b> ở chế độ nền.<br><span class="text-xs text-slate-500">Lịch phỏng vấn sẽ tự động cập nhật ngay trên bảng trong vài giây!</span>`,
+              timer: 2500,
               showConfirmButton: false
             });
-            if (cell) cell.innerHTML = '<span class="text-emerald-600 text-xs font-bold flex items-center gap-1.5"><i class="fa-solid fa-circle-notch fa-spin"></i> Đang xử lý ngầm trong Queue...</span>';
+            if (cell) cell.innerHTML = '<span class="text-emerald-600 text-xs font-bold flex items-center gap-1.5"><i class="fa-solid fa-circle-notch fa-spin"></i> AI đang xếp lịch...</span>';
             pollScheduleTask(result.taskId, candidateId);
           } else if (result.success) {
             Swal.fire({
