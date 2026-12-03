@@ -12,12 +12,15 @@ echo "=========================================================="
 
 # 1. Đảm bảo Docker Containers (MySQL, RabbitMQ & n8n) luôn chạy
 echo "📦 1. Khởi động MySQL, RabbitMQ & n8n trong Docker..."
+docker stop legalflow-n8n 2>/dev/null || true
 docker start mysql-recruitment 2>/dev/null || true
 docker start rabbitmq-recruitment 2>/dev/null || docker compose up -d rabbitmq 2>/dev/null || true
-docker start n8n 2>/dev/null || true
+docker restart n8n 2>/dev/null || docker start n8n 2>/dev/null || true
+sleep 3
+docker network connect ai-recruitment-agent_recruitment-network n8n 2>/dev/null || true
 docker exec -u 0 n8n sh -c 'echo "nameserver 8.8.8.8" > /etc/resolv.conf' 2>/dev/null || true
 docker exec -u 0 n8n sh -c 'grep -q "mysql-recruitment" /etc/hosts || echo "172.17.0.2 mysql-recruitment" >> /etc/hosts' 2>/dev/null || true
-echo "   ✅ MySQL, RabbitMQ (http://localhost:15672) & n8n đã sẵn sàng!"
+echo "   ✅ MySQL, RabbitMQ (http://localhost:15672) & n8n (http://localhost:5678) đã sẵn sàng!"
 
 # 2. Khởi động Backend nội bộ (phục vụ cả localhost:3000 nếu cần)
 echo "⚙️  2. Khởi động Backend Server (Port 3000)..."
