@@ -34,8 +34,8 @@ pkill -f "cloudflared tunnel" 2>/dev/null || true
 sleep 1
 rm -f /tmp/tunnel.log /tmp/rabbit-tunnel.log
 
-nohup cloudflared tunnel --url http://localhost:5678 > /tmp/tunnel.log 2>&1 &
-nohup cloudflared tunnel --url http://localhost:15672 > /tmp/rabbit-tunnel.log 2>&1 &
+nohup cloudflared tunnel --protocol http2 --url http://localhost:5678 > /tmp/tunnel.log 2>&1 &
+nohup cloudflared tunnel --protocol http2 --url http://localhost:15672 > /tmp/rabbit-tunnel.log 2>&1 &
 
 echo "⏳ Đang kết nối mạng Cloudflare để cấp link công khai mới..."
 NEW_URL=""
