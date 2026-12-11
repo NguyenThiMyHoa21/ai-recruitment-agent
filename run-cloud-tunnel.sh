@@ -28,27 +28,20 @@ kill -9 $(lsof -t -i:3000) 2>/dev/null || true
 nohup node backend/server.js > backend.log 2>&1 &
 echo "   ✅ Backend cục bộ đã chạy!"
 
-# 3. Khởi động 2 đường hầm Cloudflare Tunnel chạy ngầm (n8n: 5678 & RabbitMQ: 15672) kết nối lên Render (.com)
+# 3. Khởi động 2 đường hầm Cloudflare Tunnel tuần tự (tránh Cloudflare báo 429 khi xin 2 link cùng 1 giây)
 echo "🌐 3. Tạo đường hầm kết nối Cloudflare cho n8n & RabbitMQ lên Render..."
 pkill -f "cloudflared tunnel" 2>/dev/null || true
 sleep 1
 rm -f /tmp/tunnel.log /tmp/rabbit-tunnel.log
 
 nohup cloudflared tunnel --protocol http2 --url http://localhost:5678 > /tmp/tunnel.log 2>&1 &
-nohup cloudflared tunnel --protocol http2 --url http://localhost:15672 > /tmp/rabbit-tunnel.log 2>&1 &
 
-echo "⏳ Đang kết nối mạng Cloudflare để cấp link công khai mới..."
+echo "⏳ Đang xin link công khai cho n8n..."
 NEW_URL=""
-RABBIT_URL=""
 for i in {1..20}; do
     sleep 1
-    if [ -z "$NEW_URL" ]; then
-        NEW_URL=$(grep -oE 'https://[a-zA-Z0-9-]+\.trycloudflare\.com' /tmp/tunnel.log 2>/dev/null | grep -v 'api.trycloudflare.com' | head -n 1 || true)
-    fi
-    if [ -z "$RABBIT_URL" ]; then
-        RABBIT_URL=$(grep -oE 'https://[a-zA-Z0-9-]+\.trycloudflare\.com' /tmp/rabbit-tunnel.log 2>/dev/null | grep -v 'api.trycloudflare.com' | head -n 1 || true)
-    fi
-    if [ -n "$NEW_URL" ] && [ -n "$RABBIT_URL" ]; then
+    NEW_URL=$(grep -oE 'https://[a-zA-Z0-9-]+\.trycloudflare\.com' /tmp/tunnel.log 2>/dev/null | grep -v 'api.trycloudflare.com' | head -n 1 || true)
+    if [ -n "$NEW_URL" ]; then
         break
     fi
 done
@@ -58,6 +51,27 @@ if [ -z "$NEW_URL" ]; then
     echo "👉 Kiểm tra log tại /tmp/tunnel.log hoặc thử chạy lại script sau 5 giây."
     exit 1
 fi
+
+echo "⏳ Đang xin link công khai cho RabbitMQ (giãn nhịp 3s tránh 429)..."
+RABBIT_URL=""
+for attempt in 1 2 3; do
+    sleep 3
+    pkill -f "cloudflared tunnel.*15672" 2>/dev/null || true
+    rm -f /tmp/rabbit-tunnel.log
+    nohup cloudflared tunnel --protocol http2 --url http://localhost:15672 > /tmp/rabbit-tunnel.log 2>&1 &
+    for i in {1..15}; do
+        sleep 1
+        RABBIT_URL=$(grep -oE 'https://[a-zA-Z0-9-]+\.trycloudflare\.com' /tmp/rabbit-tunnel.log 2>/dev/null | grep -v 'api.trycloudflare.com' | head -n 1 || true)
+        if [ -n "$RABBIT_URL" ]; then
+            break 2
+        fi
+        if grep -q "status 429" /tmp/rabbit-tunnel.log 2>/dev/null; then
+            echo "   ⚠️ Cloudflare giới hạn tốc độ (lần $attempt), tự thử lại sau 4 giây..."
+            sleep 4
+            break
+        fi
+    done
+done
 
 echo "=========================================================="
 echo "🎉 LINK CLOUDFLARE MỚI CHO N8N      : $NEW_URL"
