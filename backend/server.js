@@ -2096,13 +2096,16 @@ app.get("/api/candidates/:id", async (req, res) => {
     if (mockCand) {
         return res.json({ success: true, candidate: mockCand, data: mockCand });
     }
-    const defaultCand = MOCK_CANDIDATES[0] || {
+    // KHÔNG trả về nhầm hồ sơ người khác (MOCK_CANDIDATES[0]) tránh mang nhầm trạng thái Trúng tuyển / Loại!
+    const defaultCand = {
         id: candidateId || 1,
-        full_name: `Ứng viên #${candidateId || 1}`,
-        name: `Ứng viên #${candidateId || 1}`,
-        email: "ungvien@gmail.com",
-        applied_position: "Vị trí tuyển dụng chuyên môn",
-        position: "Vị trí tuyển dụng chuyên môn"
+        full_name: null,
+        name: null,
+        email: null,
+        status: "Đạt sơ loại",
+        approval_status: "APPROVED",
+        applied_position: null,
+        position: null
     };
     return res.json({ success: true, candidate: defaultCand, data: defaultCand, fallback: true });
 });
