@@ -2507,6 +2507,7 @@ app.post("/api/candidates/send-offer", async (req, res) => {
             mockCand.status = 'Trúng tuyển';
             mockCand.approval_status = 'OFFER_SENT';
             mockCand.ai_evaluation = (mockCand.ai_evaluation || '') + ' | ' + offerNote;
+            saveCandidatesToFile();
         }
 
         // Kích hoạt Luồng 5 gửi email Offer chính thức
@@ -2525,7 +2526,8 @@ app.post("/api/candidates/send-offer", async (req, res) => {
                 salary: offerSalary,
                 start_date: offerStartDate,
                 probation_period: probation_period || '2 tháng',
-                work_location: work_location || 'Đà Nẵng'
+                work_location: work_location || 'Đà Nẵng',
+                notes: notes || ''
             })
         }).then(r => r.json()).then(data => {
             console.log(`[Send-Offer] Tác tử Luồng 5 đã gửi thư Offer thành công tới ${candEmail}!`, data);
