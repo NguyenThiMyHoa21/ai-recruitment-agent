@@ -485,7 +485,7 @@ async function executeAutoSchedulePass({ candidate_id, candidate_name, candidate
 
     const interviewTime = cand.interview_time || (l4Result.data && l4Result.data.interview_time) || calculateSmartNextInterviewTime();
     const interviewer = cand.interviewer_name || (l4Result.data && l4Result.data.interviewer) || "Trần Văn Tech";
-    const meetLink = cand.meeting_link || (l4Result.data && l4Result.data.meeting_link) || ("https://meet.google.com/" + Math.random().toString(36).substring(2, 5) + "-" + Math.random().toString(36).substring(2, 6) + "-" + Math.random().toString(36).substring(2, 5));
+    const meetLink = cand.meeting_link || (l4Result.data && l4Result.data.meeting_link) || "https://meet.google.com/dfj-amei-jzt";
 
     // Cập nhật trạng thái 'Phỏng vấn', 'INTERVIEW_SCHEDULED', thời gian & link Meet trong MySQL
     try {
@@ -1299,12 +1299,10 @@ async function executeScheduleInterviewWorker(payload, meta = {}) {
     const assignedInterviewer = (result && result.data && (result.data.interviewer || result.data.interviewer_name)) || "Hội Đồng Phỏng Vấn & Ban Tuyển Dụng";
     const assignedTime = (result && result.data && result.data.interview_time) || smartTime;
 
-    // Tạo link Google Meet Just-in-Time ngay sát bước gửi Email khi chạy chế độ dự phòng (Render offline n8n)
+    // Gán link Google Meet phòng dự phòng VKU Tech khi chạy chế độ offline n8n (tránh tạo mã random lỗi 404 trên meet.google.com)
     let jitFallbackMeet = null;
     if (result && result.fallback) {
-        const chars = "abcdefghijklmnopqrstuvwxyz";
-        const randStr = (len) => Array.from({ length: len }, () => chars[Math.floor(Math.random() * chars.length)]).join("");
-        jitFallbackMeet = `https://meet.google.com/${randStr(3)}-${randStr(4)}-${randStr(3)}`;
+        jitFallbackMeet = "https://meet.google.com/dfj-amei-jzt";
     }
 
     // Đồng bộ lịch hẹn vào MySQL (KHÔNG gán link Meet sớm ở Luồng 4 khi n8n online; Luồng 5 sẽ tự tạo Just-in-Time sát lúc bắn Gmail!)
