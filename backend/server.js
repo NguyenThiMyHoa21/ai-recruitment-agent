@@ -12,6 +12,7 @@ const {
 } = require("./data-store");
 const queueService = require("./queue-service");
 const { parsePdfBase64 } = require("./pdf-parser");
+const proctoringService = require("./proctoring-service");
 
 const db = mysql.createPool({
     host: process.env.DB_HOST || "127.0.0.1",
@@ -27,7 +28,7 @@ const db = mysql.createPool({
 
 const app = express();
 const PORT = process.env.PORT || 3000;
-const N8N_URL = process.env.N8N_URL || (process.env.RENDER ? "https://dated-clear-underlying-floral.trycloudflare.com" : "http://localhost:5678");
+const N8N_URL = process.env.N8N_URL || (process.env.RENDER ? "https://innovation-greensboro-exhibits-almost.trycloudflare.com" : "http://localhost:5678");
 
 const path = require("path");
 
@@ -892,17 +893,26 @@ app.get("/api/candidates", async (req, res) => {
             LIMIT 100
         `);
 
+        const enriched = candidates.map(c => ({
+            ...c,
+            ai_interview_summary: proctoringService.getSummaryForCandidate(c.id)
+        }));
+
         res.json({
             success: true,
-            candidates: candidates,
-            data: candidates
+            candidates: enriched,
+            data: enriched
         });
     } catch (error) {
         console.warn("[FALLBACK] CSDL không kết nối được, sử dụng MOCK_CANDIDATES:", error.message);
+        const enrichedMock = MOCK_CANDIDATES.map(c => ({
+            ...c,
+            ai_interview_summary: proctoringService.getSummaryForCandidate(c.id)
+        }));
         res.json({
             success: true,
-            candidates: MOCK_CANDIDATES,
-            data: MOCK_CANDIDATES,
+            candidates: enrichedMock,
+            data: enrichedMock,
             fallback: true
         });
     }
@@ -2712,6 +2722,205 @@ app.get("/api/candidates/:id/timeline", async (req, res) => {
             timeline: events,
             fallback: true
         });
+    }
+});
+
+// =========================================================================
+// PHÒNG PHỎNG VẤN AI & GIÁM SÁT 2 CAMERA (TRƯỚC LAPTOP + SAU ĐIỆN THOẠI QR)
+// =========================================================================
+
+// Helper tìm thông tin ứng viên (ưu tiên MySQL -> fallback MOCK_CANDIDATES)
+async function findCandidateRecord(candidateId) {
+    const cid = Number(candidateId);
+    if (cid) {
+        try {
+            const [rows] = await db.query(
+                `SELECT c.*, COALESCE(c.applied_position, j.position, 'Chuyên viên kỹ thuật') AS position
+                 FROM candidates c LEFT JOIN jobs j ON c.job_id = j.id WHERE c.id = ?`,
+                [cid]
+            );
+            if (rows && rows.length > 0) return rows[0];
+        } catch (_) {}
+        const mockCand = MOCK_CANDIDATES.find(c => Number(c.id) === cid);
+        if (mockCand) return mockCand;
+    }
+    return {
+        id: cid || 1001,
+        full_name: `Ứng viên #${cid || 1001}`,
+        name: `Ứng viên #${cid || 1001}`,
+        email: "hoami2113@gmail.com",
+        applied_position: "Senior Backend Engineer",
+        position: "Senior Backend Engineer"
+    };
+}
+
+// 1. Tạo hoặc mở lại phiên phỏng vấn AI cho ứng viên
+app.post("/api/ai-interview/session", async (req, res) => {
+    try {
+        const { candidate_id, force_new } = req.body || {};
+        let cand = await findCandidateRecord(candidate_id);
+        if (req.body?.candidate_name) {
+            cand = { ...cand, full_name: req.body.candidate_name, name: req.body.candidate_name };
+        }
+        if (req.body?.position) {
+            cand = { ...cand, applied_position: req.body.position, position: req.body.position };
+        }
+
+        if (force_new) {
+            // Tạo phiên mới hoàn toàn nếu HR/ứng viên bấm "Làm lại phiên mới"
+            cand = { ...cand, _force_new: true };
+        }
+        const session = await proctoringService.createOrResumeSession(cand);
+        res.json({ success: true, session });
+    } catch (err) {
+        console.error("[AI-Interview] Lỗi tạo phiên:", err.message);
+        res.status(500).json({ success: false, message: err.message });
+    }
+});
+
+// 2. Lấy chi tiết phiên phỏng vấn & stream khung hình 2 Camera theo thời gian thực
+app.get("/api/ai-interview/session/:sessionId", (req, res) => {
+    res.set("Cache-Control", "no-store, no-cache, must-revalidate");
+    const includeLive = req.query.live !== "0";
+    const session = proctoringService.getSession(req.params.sessionId, includeLive);
+    if (!session) {
+        return res.status(404).json({ success: false, message: "Không tìm thấy phiên phỏng vấn AI." });
+    }
+    res.json({ success: true, session });
+});
+
+// 3. Lấy báo cáo Phòng PV AI + Ảnh 2 Camera mới nhất của một ứng viên (cho trang HR)
+app.get("/api/ai-interview/candidate/:candidateId", (req, res) => {
+    res.set("Cache-Control", "no-store, no-cache, must-revalidate");
+    const session = proctoringService.getLatestSessionForCandidate(req.params.candidateId);
+    if (!session) {
+        return res.json({ success: true, session: null, message: "Ứng viên chưa thực hiện vòng Phỏng vấn AI." });
+    }
+    res.json({ success: true, session });
+});
+
+// 4. Tiếp nhận khung hình thời gian thực từ Camera Trước (Laptop) & Camera Sau (Điện thoại quét QR)
+app.post("/api/proctoring/frame", (req, res) => {
+    const { session_id, camera, image_base64, face_count, device_info, note, force_snapshot } = req.body || {};
+    if (!session_id || !image_base64) {
+        return res.status(400).json({ success: false, message: "Thiếu session_id hoặc image_base64" });
+    }
+    const result = proctoringService.recordCameraFrame({
+        session_id,
+        camera: camera === "back" ? "back" : "front",
+        image_base64,
+        face_count,
+        device_info,
+        note,
+        force_snapshot
+    });
+    if (!result) {
+        return res.status(404).json({ success: false, message: "Phiên phỏng vấn không tồn tại hoặc đã hết hạn." });
+    }
+    res.json({ success: true, ...result });
+});
+
+// 5. Ghi nhận sự kiện cảnh báo gian lận (chuyển tab, rời mặt, nhiều người, copy-paste)
+app.post("/api/proctoring/event", (req, res) => {
+    const { session_id, type, severity, message } = req.body || {};
+    if (!session_id) {
+        return res.status(400).json({ success: false, message: "Thiếu session_id" });
+    }
+    const result = proctoringService.recordViolation({ session_id, type, severity, message });
+    if (!result) {
+        return res.status(404).json({ success: false, message: "Không tìm thấy phiên phỏng vấn" });
+    }
+    console.warn(`🚨 [ProctoringAlert][${session_id}] (${result.violation.severity}) ${result.violation.type}: ${result.violation.message} -> Integrity=${result.integrity_score}%`);
+    res.json({ success: true, ...result });
+});
+
+// 6. Nộp & AI chấm điểm từng câu trả lời trong lúc phỏng vấn
+app.post("/api/ai-interview/answer", async (req, res) => {
+    try {
+        const { session_id, question_index, answer_text, duration_sec } = req.body || {};
+        if (!session_id) {
+            return res.status(400).json({ success: false, message: "Thiếu session_id" });
+        }
+        const evaluated = await proctoringService.submitAnswer({
+            session_id,
+            question_index,
+            answer_text,
+            duration_sec
+        });
+        if (!evaluated) {
+            return res.status(404).json({ success: false, message: "Không tìm thấy phiên phỏng vấn" });
+        }
+        res.json({ success: true, evaluation: evaluated });
+    } catch (err) {
+        console.error("[AI-Interview] Lỗi chấm câu trả lời:", err.message);
+        res.status(500).json({ success: false, message: err.message });
+    }
+});
+
+// 7. Hoàn tất buổi Phỏng vấn AI & Đồng bộ điểm chuyên môn + Điểm trung thực về hồ sơ HR
+app.post("/api/ai-interview/submit", async (req, res) => {
+    try {
+        const { session_id } = req.body || {};
+        if (!session_id) {
+            return res.status(400).json({ success: false, message: "Thiếu session_id" });
+        }
+        const session = proctoringService.finalizeSession(session_id);
+        if (!session) {
+            return res.status(404).json({ success: false, message: "Không tìm thấy phiên phỏng vấn" });
+        }
+
+        const cid = Number(session.candidate_id);
+        const summaryNote = session.ai_summary;
+
+        // Cập nhật MySQL (candidates + candidate_history + ai_interview_sessions nếu bảng tồn tại)
+        try {
+            await db.query(
+                `UPDATE candidates SET ai_evaluation = CONCAT(COALESCE(ai_evaluation, ''), ' | ', ?) WHERE id = ?`,
+                [summaryNote, cid]
+            );
+            await db.query(
+                `INSERT INTO candidate_history (candidate_id, action, note, updated_at) VALUES (?, 'AI_VIDEO_INTERVIEW_COMPLETED', ?, NOW())`,
+                [cid, summaryNote]
+            );
+            await db.query(
+                `INSERT INTO ai_interview_sessions (session_id, candidate_id, status, technical_score, integrity_score, overall_score, violation_count, front_cam_connected, back_cam_connected, ai_recommendation, ai_summary, completed_at)
+                 VALUES (?, ?, 'COMPLETED', ?, ?, ?, ?, ?, ?, ?, ?, NOW())
+                 ON DUPLICATE KEY UPDATE status='COMPLETED', technical_score=VALUES(technical_score), integrity_score=VALUES(integrity_score), overall_score=VALUES(overall_score), violation_count=VALUES(violation_count), ai_recommendation=VALUES(ai_recommendation), ai_summary=VALUES(ai_summary), completed_at=NOW()`,
+                [
+                    session.session_id, cid, session.technical_score, session.integrity_score,
+                    session.overall_score, session.violations.length,
+                    session.front_camera.connected ? 1 : 0, session.back_camera.connected ? 1 : 0,
+                    session.ai_recommendation, session.ai_summary
+                ]
+            ).catch(() => {});
+        } catch (dbErr) {
+            console.warn("[AI-Interview] CSDL offline khi đồng bộ kết quả PV AI:", dbErr.message);
+        }
+
+        // Cập nhật MOCK_CANDIDATES để đồng bộ tức thì lên Render & giao diện HR
+        const mockCand = MOCK_CANDIDATES.find(c => Number(c.id) === cid);
+        if (mockCand) {
+            const baseEval = String(mockCand.ai_evaluation || "").split(" | [Phỏng Vấn AI")[0];
+            mockCand.ai_evaluation = baseEval ? `${baseEval} | ${summaryNote}` : summaryNote;
+            saveCandidatesToFile();
+        }
+        MOCK_HISTORY.unshift({
+            candidate_id: cid,
+            candidate_name: session.candidate_name,
+            action: "AI_VIDEO_INTERVIEW_COMPLETED",
+            note: summaryNote,
+            created_at: new Date().toISOString()
+        });
+        saveHistoryToFile();
+
+        res.json({
+            success: true,
+            message: "Đã hoàn tất buổi Phỏng vấn AI & đồng bộ báo cáo Giám sát 2 Camera về hệ thống HR!",
+            session
+        });
+    } catch (err) {
+        console.error("[AI-Interview] Lỗi hoàn tất phiên:", err.message);
+        res.status(500).json({ success: false, message: err.message });
     }
 });
 
