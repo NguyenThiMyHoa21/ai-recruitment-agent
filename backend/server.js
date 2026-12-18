@@ -27,7 +27,7 @@ const db = mysql.createPool({
 
 const app = express();
 const PORT = process.env.PORT || 3000;
-const N8N_URL = process.env.N8N_URL || (process.env.RENDER ? "https://juvenile-supplemental-mixture-fed.trycloudflare.com" : "http://localhost:5678");
+const N8N_URL = process.env.N8N_URL || (process.env.RENDER ? "https://dated-clear-underlying-floral.trycloudflare.com" : "http://localhost:5678");
 
 const path = require("path");
 
