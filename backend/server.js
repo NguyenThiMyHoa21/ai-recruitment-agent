@@ -13,6 +13,7 @@ const {
 const queueService = require("./queue-service");
 const { parsePdfBase64 } = require("./pdf-parser");
 const proctoringService = require("./proctoring-service");
+const { createProctoringRouter, requireProctoringHr } = require("./proctoring-routes");
 
 const db = mysql.createPool({
     host: process.env.DB_HOST || "127.0.0.1",
@@ -28,7 +29,7 @@ const db = mysql.createPool({
 
 const app = express();
 const PORT = process.env.PORT || 3000;
-const N8N_URL = process.env.N8N_URL || (process.env.RENDER ? "https://blacks-referrals-cigarette-period.trycloudflare.com" : "http://localhost:5678");
+const N8N_URL = process.env.N8N_URL || (process.env.RENDER ? "https://shown-techniques-numerical-shepherd.trycloudflare.com" : "http://localhost:5678");
 
 const path = require("path");
 
@@ -2744,21 +2745,18 @@ async function findCandidateRecord(candidateId) {
         const mockCand = MOCK_CANDIDATES.find(c => Number(c.id) === cid);
         if (mockCand) return mockCand;
     }
-    return {
-        id: cid || 1001,
-        full_name: `Ứng viên #${cid || 1001}`,
-        name: `Ứng viên #${cid || 1001}`,
-        email: "hoami2113@gmail.com",
-        applied_position: "Senior Backend Engineer",
-        position: "Senior Backend Engineer"
-    };
+    return null;
 }
+
+app.use("/api/proctoring/demo", createProctoringRouter(findCandidateRecord));
+app.use(["/api/ai-interview", "/api/proctoring/frame", "/api/proctoring/event"], requireProctoringHr);
 
 // 1. Tạo hoặc mở lại phiên phỏng vấn AI cho ứng viên
 app.post("/api/ai-interview/session", async (req, res) => {
     try {
         const { candidate_id, force_new } = req.body || {};
         let cand = await findCandidateRecord(candidate_id);
+        if (!cand) return res.status(404).json({ success: false, message: "Không tìm thấy ứng viên." });
         if (req.body?.candidate_name) {
             cand = { ...cand, full_name: req.body.candidate_name, name: req.body.candidate_name };
         }
