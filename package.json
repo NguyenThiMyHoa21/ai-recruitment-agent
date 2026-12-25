@@ -5,6 +5,9 @@
   "main": "backend/server.js",
   "scripts": {
     "start": "node backend/server.js",
+    "hr:key": "node backend/hr-key.js",
+    "start:speech": "HF_HOME=backend/.speech-runtime/hf backend/.speech-runtime/venv/bin/python backend/interview-speech.py",
+    "start:mail-local": "AI_INTERVIEW_N8N=true AI_INTERVIEW_LOCAL_EMAIL=true PUBLIC_APP_URL=http://localhost:3000 N8N_URL=http://127.0.0.1:5678 node backend/server.js",
     "build": "cd backend && npm install",
     "postinstall": "cd backend && npm install"
   },

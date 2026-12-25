@@ -15,7 +15,9 @@ const path = require("path");
 
 const QUEUES = {
     WF1_JOB_POSTING: "wf1.job_posting.request",
-    WF2_CV_SCREENING: "wf2.cv_screening.request",
+    WF2_CV_SCREENING: process.env.AI_INTERVIEW_N8N === "true" && process.env.N8N_DIRECT_RABBITMQ !== "true"
+        ? "wf2.cv_screening.backend.request"
+        : "wf2.cv_screening.request",
     WF3_REPORT: "wf3.recruitment_report.request",
     WF4_INTERVIEW_SCHEDULING: "wf4.interview_scheduling.request",
     WF5_NOTIFICATION: "wf5.candidate_notification.request",

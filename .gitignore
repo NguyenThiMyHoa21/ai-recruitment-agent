@@ -17,9 +17,15 @@ backend/node_modules/
 # Temporary workflow exports
 My workflow*.json
 backend.log
+backend/data/proctoring_sessions.json
 *.sqlite
 
 # Temporary offline assets
 agent.html
 agent_files/
 
+
+# Phiên hỏi đáp và video riêng tư
+backend/data/interviews/
+backend/data/.hr-demo-key
+backend/.speech-runtime/

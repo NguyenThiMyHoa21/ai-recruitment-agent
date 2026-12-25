@@ -1222,7 +1222,7 @@
             <td class="py-4 px-5 align-top" id="schedule-cell-${c.id}">${scheduleCol}</td>
             <td class="py-4 px-4 text-right align-top">
               <div class="flex items-center justify-end gap-1">
-                <a href="interview-monitor.html?candidate=${encodeURIComponent(c.id)}" class="w-8 h-8 rounded-lg hover:bg-indigo-50 text-slate-400 hover:text-indigo-600 transition flex items-center justify-center" title="Giám sát phỏng vấn hai camera" aria-label="Giám sát phỏng vấn hai camera">
+                <a href="interview-monitor.html?candidate=${encodeURIComponent(c.id)}${c.interviewer_name === 'Phỏng vấn AI' ? '&mode=ai' : ''}" class="w-8 h-8 rounded-lg hover:bg-indigo-50 text-slate-400 hover:text-indigo-600 transition flex items-center justify-center" title="Xem camera phỏng vấn" aria-label="Xem camera phỏng vấn">
                   <i class="fa-solid fa-video"></i>
                 </a>
                 <button onclick="openTimelineModal(${c.id})" class="w-8 h-8 rounded-lg hover:bg-indigo-50 text-slate-400 hover:text-indigo-600 transition flex items-center justify-center cursor-pointer" title="Xem lịch sử / Audit Trail ứng viên">

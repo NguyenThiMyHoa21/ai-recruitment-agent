@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>Phỏng vấn AI · HR</title>
+  <link rel="stylesheet" href="interview-monitor.css">
+  <script src="interview-shell.js" defer></script>
+  <script src="interview-report.js" defer></script>
+</head>
+<body data-page="report">
+  <main>
+    <a class="crumb" href="interview-management.html" data-icon="calendar">Lịch phỏng vấn</a>
+    <header class="heading">
+      <div>
+        <h1>Phỏng vấn AI</h1>
+        <p id="candidate"></p>
+      </div>
+      <a id="monitor" class="button secondary" data-icon="video" target="_blank" rel="noopener">Xem camera trực tiếp</a>
+    </header>
+    <div class="launch">
+      <section class="panel setup">
+        <div class="section-title">
+          <span class="symbol" data-icon="lock"></span>
+          <div><h2>Truy cập dành cho HR</h2><p>Nhập mã HR rồi xác nhận xếp lịch. Khi gửi thư đã được cấu hình, ứng viên sẽ nhận giờ hẹn và nút vào phòng.</p></div>
+        </div>
+        <form id="access">
+          <label for="key" data-icon="key">Mã truy cập HR</label>
+          <div class="secret">
+            <input id="key" name="key" type="password" required autocomplete="off" placeholder="Nhập mã HR của hệ thống" aria-describedby="key-instructions">
+            <button id="reveal" type="button" data-icon="eye" aria-label="Hiện hoặc ẩn mã HR" title="Hiện mã HR"></button>
+          </div>
+          <div id="key-instructions" class="help">
+            <span>Trên máy local, mở Terminal trong VS Code tại thư mục dự án và chạy</span>
+            <div class="command"><code id="command">npm run hr:key</code><button type="button" id="copy-command" class="plain" data-icon="copy">Sao chép</button></div>
+            <details><summary>Ai cấp mã HR?</summary><p>Khi chạy local, backend tạo mã dùng chung cho HR trên máy này. Nếu quản trị viên đã đặt <code>PROCTORING_DEMO_KEY</code> riêng, hãy dùng mã họ cấp. Chỉ gửi cho ứng viên liên kết mời.</p></details>
+          </div>
+          <div class="actions">
+            <button id="schedule" type="submit" data-icon="calendar">Xếp lịch và gửi thư mời</button>
+            <button id="review" type="submit" class="secondary" data-icon="file">Xem báo cáo</button>
+          </div>
+        </form>
+        <p role="status" id="result" class="status"></p>
+      </section>
+      <aside class="overview">
+        <h2>Phỏng vấn theo vị trí ứng tuyển</h2>
+        <p>Hệ thống chọn câu hỏi tiếp theo dựa trên câu trả lời của ứng viên.</p>
+        <img src="interview-assistant.svg" alt="">
+        <div class="facts">
+          <div><b>20</b>câu trong bộ đề</div>
+          <div><b>8</b>câu mỗi buổi</div>
+          <div><b>2 phút</b>ghi hình mỗi câu</div>
+        </div>
+      </aside>
+    </div>
+    <section class="panel" id="share" aria-labelledby="invite-title" hidden>
+      <h2 id="invite-title" data-icon="calendar">Lịch phỏng vấn và thư mời</h2>
+      <p id="invite-time"></p>
+      <p id="email-note" class="status" role="status"></p>
+      <div class="actions">
+        <a id="email-invite" class="button" data-icon="file" hidden><span>Soạn thư mời ứng viên</span></a>
+        <button class="secondary" id="copy" data-icon="copy" hidden>Sao chép link mời</button>
+      </div>
+      <label id="link-fallback" hidden>Liên kết mời riêng<input id="link" readonly></label>
+      <div class="preview-invite" id="preview-invite" hidden>
+        <div>
+          <h3>Demo trên máy này</h3>
+          <p>Mở trang ứng viên để trình diễn bước bấm link trong thư mời.</p>
+        </div>
+        <a id="open" class="button secondary" target="_blank" rel="noreferrer" data-icon="video">Xem thử trang ứng viên</a>
+      </div>
+    </section>
+    <section class="panel" id="review-panel" hidden>
+      <h2 id="review-status" data-icon="file"></h2>
+      <p id="review-count"></p>
+      <p id="summary"></p>
+      <p id="sync"></p>
+      <p id="events"></p>
+      <video class="feed" id="playback" controls hidden></video>
+    </section>
+    <div id="answers"></div>
+    <section class="guide" id="guide">
+      <h2>Quy trình phỏng vấn</h2>
+      <ol>
+        <li><span class="symbol" data-icon="link"></span><div><h3>Tạo lịch và gửi lời mời</h3><p>HR xếp lịch. Ứng viên nhận thư có giờ hẹn và nút <b>Bắt đầu phỏng vấn AI</b>.</p></div></li>
+        <li><span class="symbol" data-icon="mic"></span><div><h3>Ứng viên trả lời 8 câu</h3><p>Ứng viên bật camera và micro, nghe câu hỏi rồi nói trực tiếp. Bấm <b>Trả lời xong</b> để chuyển câu.</p></div></li>
+        <li><span class="symbol" data-icon="file"></span><div><h3>HR xem lại bài</h3><p>Sau khi ứng viên nộp bài, chọn <b>Xem báo cáo</b> để đọc nhận xét và phát lại video từng câu.</p></div></li>
+      </ol>
+    </section>
+  </main>
+</body>
+</html>

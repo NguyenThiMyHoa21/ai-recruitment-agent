@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>Phòng phỏng vấn · Camera</title>
+  <link rel="stylesheet" href="interview-monitor.css">
+  <script src="interview-shell.js" defer></script>
+  <script src="interview-ai.js" defer></script>
+  <script src="interview-monitor.js" defer></script>
+</head>
+<body data-page="camera">
+  <main>
+    <a class="back-link" href="candidate-portal.html">← Cổng ứng viên</a>
+    <header class="candidate-heading">
+      <h1 id="camera-title">Phòng phỏng vấn</h1>
+      <p id="camera-description">Mở liên kết phòng phỏng vấn do HR cấp để kết nối camera.</p>
+    </header>
+
+    <section id="ai-panel" class="panel setup" hidden>
+      <form id="invitation" hidden>
+        <label>Liên kết mời riêng từ HR<input id="invite-url" type="url" required placeholder="Dán toàn bộ liên kết trong thư mời"></label>
+        <button>Vào phỏng vấn AI</button>
+      </form>
+      <div id="consent" class="candidate-lobby" hidden>
+        <section aria-labelledby="consent-title">
+          <h2 id="consent-title" data-icon="mic">Sẵn sàng phỏng vấn</h2>
+          <p>Khi được hỏi, hãy chờ chữ <strong>Đang ghi</strong>, trả lời trực tiếp vào micro rồi bấm <strong>Trả lời xong</strong>.</p>
+          <ul class="lobby-checks">
+            <li data-icon="video">Cho phép máy tính dùng camera và micro</li>
+            <li data-icon="clock">8 câu, mỗi câu có tối đa 2 phút</li>
+          </ul>
+          <details>
+            <summary>Ghi hình và xử lý giọng nói</summary>
+            <p>HR xem lại hình, tiếng từng câu và mốc rời tab. Trình duyệt có thể gửi âm thanh đến dịch vụ nhận dạng. Khi bật Gemini, hệ thống gửi bản chép lời cho Gemini nhận xét.</p>
+          </details>
+          <button data-icon="video" id="agree" type="button">Đồng ý ghi hình và bắt đầu</button>
+        </section>
+        <aside class="lobby-details" id="invite-details" hidden>
+          <h2 data-icon="calendar">Lịch phỏng vấn của bạn</h2>
+          <dl>
+            <dt>Ứng viên</dt><dd id="invite-name"></dd>
+            <dt>Vị trí ứng tuyển</dt><dd id="invite-position"></dd>
+            <dt>Giờ hẹn</dt><dd id="candidate-time"></dd>
+          </dl>
+        </aside>
+      </div>
+      <form id="question-form" hidden>
+        <div class="actions">
+          <strong id="progress"></strong>
+          <button type="button" class="secondary" id="read">Bỏ qua phần đọc</button>
+        </div>
+        <h2 id="question"></h2>
+        <div class="voice-controls">
+          <span class="voice-label" data-icon="mic" id="voice-label"><span id="voice-state">Chuẩn bị micro</span></span>
+          <time id="countdown">02:00</time>
+          <button data-icon="check" id="send-answer" type="submit" disabled>Trả lời xong</button>
+        </div>
+        <p id="voice-note"></p>
+      </form>
+      <button id="submit-ai" hidden>Nộp bài và kết thúc</button>
+      <p id="ai-status" class="status" role="status"></p>
+    </section>
+    <div class="camera-layout">
+      <section class="panel" aria-labelledby="preview-title">
+        <h2 id="preview-title">Ảnh xem trước</h2>
+        <video class="feed" id="preview" autoplay muted playsinline aria-label="Hình ảnh từ camera của bạn"></video>
+        <p id="camera-status" class="status" role="status">Chưa bật camera</p>
+        <div class="actions">
+          <button id="start-camera" type="button" disabled>Bật camera</button>
+          <button id="stop-camera" class="secondary" type="button" disabled>Tắt camera</button>
+          <button id="finish-room" class="secondary" type="button" hidden>Kết thúc phiên</button>
+        </div>
+      </section>
+
+      <section class="panel" id="pair-panel" aria-labelledby="pair-title" hidden>
+        <h2 id="pair-title">Kết nối camera sau</h2>
+        <p>Quét mã trên điện thoại thứ hai. Đặt máy chéo phía sau để thấy bàn làm việc và màn hình.</p>
+        <p id="local-tip" hidden>Điện thoại cần truy cập cùng địa chỉ HTTPS với laptop. Khi thử bằng localhost, bạn có thể tiếp tục với camera trên laptop.</p>
+        <img id="pair-qr" width="220" height="220" alt="Mã QR để kết nối camera sau" hidden>
+        <p id="pair-status" class="status" role="status">Đang lấy mã QR…</p>
+        <button id="copy-phone-link" class="secondary" type="button" disabled>Sao chép liên kết điện thoại</button>
+        <input id="phone-link" aria-label="Liên kết ghép điện thoại" readonly hidden>
+      </section>
+    </div>
+  </main>
+</body>
+</html>
