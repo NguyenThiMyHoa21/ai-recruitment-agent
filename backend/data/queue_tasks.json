@@ -1,5 +1,77 @@
 [
   {
+    "taskId": "TASK-WF3-361345-ZU87P",
+    "workflow": "WF3",
+    "queue": "wf3.recruitment_report.request",
+    "replyTo": "recruitment.callback.response",
+    "broker": "RabbitMQ (AMQP)",
+    "status": "COMPLETED",
+    "attempts": 0,
+    "created_at": "2026-12-25T05:42:41.345Z",
+    "updated_at": "2026-12-25T05:42:45.458Z",
+    "completed_at": "2026-12-25T05:42:45.458Z",
+    "summary": "Báo cáo chiến lược CHRO",
+    "result": {
+      "report_title": "Báo Cáo Phân Tích Hiệu Suất Tuyển Dụng & Chiến Lược Nhân Sự Toàn Diện",
+      "full_report": "# BÁO CÁO PHÂN TÍCH HIỆU SUẤT TUYỂN DỤNG & CHIẾN LƯỢC NHÂN SỰ TOÀN DIỆN\n*Thời gian lập: 25/12/2026 | Đơn vị: Phòng Nhân sự & Công nghệ AI*\n\n## 1. TỔNG QUAN ĐIỀU HÀNH\nKính gửi Ban Giám đốc,\n\nDựa trên dữ liệu tổng quan (16 vị trí, 58 ứng viên nộp, 45 đạt, tỷ lệ qua sàng lọc 78%, điểm trung bình 81.8) kết hợp với kết quả phân tích chuyên sâu từ công cụ `Recruitment_Funnel_Metrics_Tool` (Hiệu suất: Cao, Tỷ lệ chuyển đổi chung: 68%), tôi xin trình bày báo cáo phân tích chiến lược tuyển dụng như sau:\n\n---\n\n### **1. Tóm tắt điều hành (Executive Summary)**\n* **Trạng thái phễu:** Hoạt động tuyển dụng đang ở mức hiệu suất cao với chất lượng ứng viên đầu vào tốt (điểm trung bình cao ở mức 81.8/100). \n* **Điểm sáng:** Tỷ lệ ứng viên đạt qua các vòng sàng lọc ban đầu khá cao (78%), cho thấy kênh nguồn đang nhắm đúng đối tượng mục tiêu.\n* **Thách thức:** Với 16 vị trí cần tuyển nhưng chỉ có 58 hồ sơ ứng tuyển (tương đương trung bình ~3.6 hồ sơ/vị trí), phễu đầu vào đang quá hẹp. Điều này tiềm ẩn rủi ro kéo dài thời gian tuyển dụng và giới hạn lựa chọn cho các vòng sau.\n\n---\n\n### **2. Đánh giá phễu tuyển dụng (Funnel Assessment)**\n* **Tỷ lệ chuyển đổi:** Đạt 68% trên toàn phễu, cho thấy các vòng đánh giá nội bộ đang làm việc hiệu quả và chọn lọc đúng người.\n* **Điểm nghẽn cốt lõi (Bottleneck):** **Thiếu hụt nguồn cung (Volume Starvation).** Số lượng ứng viên nộp quá ít so với số lượng vị trí trống. Nếu không mở rộng phễu ở giai đoạn Top-of-Funnel (Sourcing), doanh nghiệp sẽ gặp khó khăn lớn trong việc hoàn thành đủ chỉ tiêu 16 vị trí với chất lượng cao nhất.\n\n---\n\n### **3. 3 Khuyến nghị hành động tối ưu chi phí & thời gian cho Ban Giám đốc**\n\n1. **Đa dạng hóa kênh sourcing để mở rộng đỉnh phễu (Top-of-Funnel):**\n   * *Hành động:* Tận dụng chính sách giới thiệu nội bộ (Referral Program) và đẩy mạnh chiến nhận diện thương hiệu tuyển dụng (Employer Branding) trên mạng xã hội để tăng lượng ứng viên nộp hồ sơ mà không tốn chi phí headhunter cao.\n2. **Số hóa và tự động hóa quy trình sàng lọc (AI Screening):**\n   * *Hành động:* Áp dụng công cụ lọc CV tự động dựa trên từ khóa cho 16 vị trí đang tuyển để duy trì điểm số chất lượng cao (81.8) mà không làm tốn thời gian của đội ngũ HR, giúp rút ngắn Time-to-Hire.\n3. **Tối ưu hóa chi phí bằng cách tập trung vào các vị trí trọng điểm:**\n   * *Hành động:* Phân loại 16 vị trí theo mức độ ảnh hưởng kinh doanh (Revenue-generating vs. Support). Phân bổ ngân sách tuyển dụng mạnh hơn cho các vị trí cốt lõi và áp dụng quy trình phỏng vấn rút gọn (Fast-track) cho các ứng viên có điểm số xuất sắc (>85) để chốt nhân sự nhanh chóng, tránh mất ứng viên vào tay đối thủ.\n\n---\n*Trân trọng,*  \n**Tác tử AI Cố vấn Nhân sự Chiến lược**\n\n## 2. CHỈ SỐ TUYỂN DỤNG CỐT LÕI (KPIs)\n- **Tổng vị trí tuyển dụng**: 16 vị trí\n- **Tổng hồ sơ ứng viên**: 58 hồ sơ\n- **Ứng viên đạt chuẩn**: 45 (78%)\n- **Hồ sơ chưa đạt**: 13\n- **Điểm chất lượng trung bình**: 81.8 / 100 điểm\n\n## 3. KHUYẾN NGHỊ HÀNH ĐỘNG CHIẾN LƯỢC\n1. Mở rộng kênh truyền thông tuyển dụng trên LinkedIn để tăng 25% lượng hồ sơ kỹ thuật cao.\n2. Tự động gửi thư mời phỏng vấn trong vòng 12h sau khi AI sàng lọc đạt để tăng tỷ lệ ứng viên đồng ý phỏng vấn.\n3. Đồng bộ hóa dữ liệu đánh giá giữa vòng CV và vòng Phỏng vấn chuyên môn qua hàng đợi bất đồng bộ để tối ưu quyết định tuyển dụng.",
+      "approval_status": "APPROVED",
+      "approved_by": "Chief Human Resources Officer (CHRO)",
+      "ai_insights": "Kính gửi Ban Giám đốc,\n\nDựa trên dữ liệu tổng quan (16 vị trí, 58 ứng viên nộp, 45 đạt, tỷ lệ qua sàng lọc 78%, điểm trung bình 81.8) kết hợp với kết quả phân tích chuyên sâu từ công cụ `Recruitment_Funnel_Metrics_Tool` (Hiệu suất: Cao, Tỷ lệ chuyển đổi chung: 68%), tôi xin trình bày báo cáo phân tích chiến lược tuyển dụng như sau:\n\n---\n\n### **1. Tóm tắt điều hành (Executive Summary)**\n* **Trạng thái phễu:** Hoạt động tuyển dụng đang ở mức hiệu suất cao với chất lượng ứng viên đầu vào tốt (điểm trung bình cao ở mức 81.8/100). \n* **Điểm sáng:** Tỷ lệ ứng viên đạt qua các vòng sàng lọc ban đầu khá cao (78%), cho thấy kênh nguồn đang nhắm đúng đối tượng mục tiêu.\n* **Thách thức:** Với 16 vị trí cần tuyển nhưng chỉ có 58 hồ sơ ứng tuyển (tương đương trung bình ~3.6 hồ sơ/vị trí), phễu đầu vào đang quá hẹp. Điều này tiềm ẩn rủi ro kéo dài thời gian tuyển dụng và giới hạn lựa chọn cho các vòng sau.\n\n---\n\n### **2. Đánh giá phễu tuyển dụng (Funnel Assessment)**\n* **Tỷ lệ chuyển đổi:** Đạt 68% trên toàn phễu, cho thấy các vòng đánh giá nội bộ đang làm việc hiệu quả và chọn lọc đúng người.\n* **Điểm nghẽn cốt lõi (Bottleneck):** **Thiếu hụt nguồn cung (Volume Starvation).** Số lượng ứng viên nộp quá ít so với số lượng vị trí trống. Nếu không mở rộng phễu ở giai đoạn Top-of-Funnel (Sourcing), doanh nghiệp sẽ gặp khó khăn lớn trong việc hoàn thành đủ chỉ tiêu 16 vị trí với chất lượng cao nhất.\n\n---\n\n### **3. 3 Khuyến nghị hành động tối ưu chi phí & thời gian cho Ban Giám đốc**\n\n1. **Đa dạng hóa kênh sourcing để mở rộng đỉnh phễu (Top-of-Funnel):**\n   * *Hành động:* Tận dụng chính sách giới thiệu nội bộ (Referral Program) và đẩy mạnh chiến nhận diện thương hiệu tuyển dụng (Employer Branding) trên mạng xã hội để tăng lượng ứng viên nộp hồ sơ mà không tốn chi phí headhunter cao.\n2. **Số hóa và tự động hóa quy trình sàng lọc (AI Screening):**\n   * *Hành động:* Áp dụng công cụ lọc CV tự động dựa trên từ khóa cho 16 vị trí đang tuyển để duy trì điểm số chất lượng cao (81.8) mà không làm tốn thời gian của đội ngũ HR, giúp rút ngắn Time-to-Hire.\n3. **Tối ưu hóa chi phí bằng cách tập trung vào các vị trí trọng điểm:**\n   * *Hành động:* Phân loại 16 vị trí theo mức độ ảnh hưởng kinh doanh (Revenue-generating vs. Support). Phân bổ ngân sách tuyển dụng mạnh hơn cho các vị trí cốt lõi và áp dụng quy trình phỏng vấn rút gọn (Fast-track) cho các ứng viên có điểm số xuất sắc (>85) để chốt nhân sự nhanh chóng, tránh mất ứng viên vào tay đối thủ.\n\n---\n*Trân trọng,*  \n**Tác tử AI Cố vấn Nhân sự Chiến lược**",
+      "task_id": "TASK-WF3-361345-ZU87P",
+      "workflow": "WF3",
+      "api_persistence_result": {
+        "endpoint": "POST /api/reports",
+        "service_layer": "Backend_Reporting_Service",
+        "status": "SAVED_SECURELY"
+      },
+      "audit_trail": {
+        "endpoint": "POST /api/workflow-logs",
+        "action": "STRATEGIC_REPORT_GENERATED",
+        "report_title": "Báo Cáo Phân Tích Hiệu Suất Tuyển Dụng & Chiến Lược Nhân Sự Toàn Diện",
+        "timestamp": "2026-12-25T05:42:45.408Z"
+      },
+      "alert_channel": "Executive Board Dashboard & Corporate Email",
+      "delivery_status": "DELIVERED"
+    },
+    "error": null
+  },
+  {
+    "taskId": "TASK-WF3-356483-NYW0O",
+    "workflow": "WF3",
+    "queue": "wf3.recruitment_report.request",
+    "replyTo": "recruitment.callback.response",
+    "broker": "RabbitMQ (AMQP)",
+    "status": "COMPLETED",
+    "attempts": 1,
+    "created_at": "2026-12-25T05:42:36.483Z",
+    "updated_at": "2026-12-25T05:42:42.657Z",
+    "completed_at": "2026-12-25T05:42:42.616Z",
+    "summary": "Báo cáo chiến lược CHRO",
+    "result": {
+      "report_title": "Báo Cáo Phân Tích Hiệu Suất Tuyển Dụng & Chiến Lược Nhân Sự Toàn Diện",
+      "full_report": "# BÁO CÁO PHÂN TÍCH HIỆU SUẤT TUYỂN DỤNG & CHIẾN LƯỢC NHÂN SỰ TOÀN DIỆN\n*Thời gian lập: 25/12/2026 | Đơn vị: Phòng Nhân sự & Công nghệ AI*\n\n## 1. TỔNG QUAN ĐIỀU HÀNH\nKính gửi Ban Giám đốc,\n\nDựa trên dữ liệu tổng quan và kết quả tra cứu từ hệ thống phễu tuyển dụng, tôi xin gửi báo cáo phân tích chiến lược nhân sự, đánh giá hiệu suất và các đề xuất tối ưu hóa chi phí, thời gian như sau:\n\n---\n\n### 1. Tóm tắt điều hành (Executive Summary)\n* **Quy mô & Hiệu suất:** Đợt tuyển dụng đang triển khai với **16 vị trí**, thu hút **58 hồ sơ** ứng tuyển. Tỷ lệ qua sàng lọc đạt **78%** (45 ứng viên đạt, 13 chưa đạt) với chất lượng đầu vào khá tốt (điểm trung bình đạt **81.8/100**).\n* **Đánh giá tổng quan:** Phễu tuyển dụng hiện tại duy trì được chất lượng ứng viên cao, tuy nhiên tỷ lệ chuyển đổi chung của toàn hệ thống đang ở mức **68%** với hiệu suất tổng thể được ghi nhận ở mức *High* nhưng tiềm ẩn nguy cơ thiếu hụt nguồn lực ở các vòng phỏng vấn sâu nếu không tối ưu hóa kịp thời.\n\n---\n\n### 2. Đánh giá Phễu tuyển dụng (Funnel Analysis)\n* **Top-of-funnel (Sàng lọc hồ sơ):** Tỷ lệ lọc đạt 78% cho thấy bộ tiêu chí ban đầu (JD) rõ ràng và đội ngũ tuyển dụng sơ loại hiệu quả. Tuy nhiên, số lượng 58 ứng viên cho 16 vị trí (trung bình chưa đến 4 ứng viên/vị trí) phản ánh **nguồn cung đầu vào còn khá mỏng**, dễ dẫn đến áp lực thời gian khi ứng viên bỏ ngang ở các vòng sau.\n* **Chất lượng ứng viên:** Điểm trung bình 81.8/100 chứng minh năng lực chuyên môn của nhóm ứng viên đạt chuẩn là rất tốt. Điểm nghẽn hiện tại không nằm ở chất lượng hồ sơ mà nằm ở **tỷ lệ chuyển đổi phễu (68%)**, cho thấy độ rơi ứng viên giữa các vòng phỏng vấn chuyên môn hoặc thương lượng Offer là đáng kể, gây lãng phí chi phí tìm kiếm ban đầu.\n\n---\n\n### 3. Khuyến nghị hành động tối ưu chi phí & thời gian\nĐể tăng tỷ lệ chuyển đổi, rút ngắn Time-to-Hire và tiết kiệm Cost-per-Hire cho 16 vị trí đang mở, Ban Giám đốc cần chỉ đạo thực hiện 3 hành động chiến lược sau:\n\n1. **Mở rộng và đa dạng hóa kênh Sourcing (Tối ưu Cost-per-Hire):**\n   * *Hành động:* Giảm sự phụ thuộc vào các kênh tuyển dụng tốn phí cao. Tăng cường chương trình giới thiệu nội bộ (Employee Referral) và đẩy mạnh xây dựng thương hiệu tuyển dụng trên mạng xã hội chuyên nghiệp để tăng tỷ lệ ứng viên nộp đơn (mục tiêu nâng số lượng ứng viên/vị trí lên tối thiểu 6-8 người).\n2. **Chuẩn hóa quy trình phỏng vấn và Rút ngắn Time-to-Offer (Chống rớt phễu):**\n   * *Hành động:* Tích hợp các vòng phỏng vấn (HR & Chuyên môn) hoặc áp dụng công cụ phỏng vấn tự động vòng đầu. Rút ngắn thời gian từ lúc phỏng vấn cuối cùng đến khi phát hành Offer xuống dưới 48 giờ nhằm giữ chân nhóm ứng viên chất lượng cao (điểm >80) trước khi bị đối thủ cạnh tranh thu hút.\n3. **Ứng dụng công nghệ tự động hóa phễu tuyển dụng (Tối ưu hiệu suất):**\n   * *Hành động:* Đưa hệ thống ATS (Applicant Tracking System) vào tự động hóa việc chăm sóc ứng viên (automated nurturing) và lọc CV bằng AI, giúp giảm tải 30% thời gian hành chính cho đội ngũ Recruiter và nâng tỷ lệ chuyển đổi toàn phễu vượt mốc 75%.\n\n---\n*Trân trọng báo cáo,*  \n**Tác tử AI Cố vấn Nhân sự Chiến lược (CHRO Consultant AI Agent)**\n\n## 2. CHỈ SỐ TUYỂN DỤNG CỐT LÕI (KPIs)\n- **Tổng vị trí tuyển dụng**: 16 vị trí\n- **Tổng hồ sơ ứng viên**: 58 hồ sơ\n- **Ứng viên đạt chuẩn**: 45 (78%)\n- **Hồ sơ chưa đạt**: 13\n- **Điểm chất lượng trung bình**: 81.8 / 100 điểm\n\n## 3. KHUYẾN NGHỊ HÀNH ĐỘNG CHIẾN LƯỢC\n1. Mở rộng kênh truyền thông tuyển dụng trên LinkedIn để tăng 25% lượng hồ sơ kỹ thuật cao.\n2. Tự động gửi thư mời phỏng vấn trong vòng 12h sau khi AI sàng lọc đạt để tăng tỷ lệ ứng viên đồng ý phỏng vấn.\n3. Đồng bộ hóa dữ liệu đánh giá giữa vòng CV và vòng Phỏng vấn chuyên môn qua hàng đợi bất đồng bộ để tối ưu quyết định tuyển dụng.",
+      "approval_status": "APPROVED",
+      "approved_by": "Chief Human Resources Officer (CHRO)",
+      "ai_insights": "Kính gửi Ban Giám đốc,\n\nDựa trên dữ liệu tổng quan và kết quả tra cứu từ hệ thống phễu tuyển dụng, tôi xin gửi báo cáo phân tích chiến lược nhân sự, đánh giá hiệu suất và các đề xuất tối ưu hóa chi phí, thời gian như sau:\n\n---\n\n### 1. Tóm tắt điều hành (Executive Summary)\n* **Quy mô & Hiệu suất:** Đợt tuyển dụng đang triển khai với **16 vị trí**, thu hút **58 hồ sơ** ứng tuyển. Tỷ lệ qua sàng lọc đạt **78%** (45 ứng viên đạt, 13 chưa đạt) với chất lượng đầu vào khá tốt (điểm trung bình đạt **81.8/100**).\n* **Đánh giá tổng quan:** Phễu tuyển dụng hiện tại duy trì được chất lượng ứng viên cao, tuy nhiên tỷ lệ chuyển đổi chung của toàn hệ thống đang ở mức **68%** với hiệu suất tổng thể được ghi nhận ở mức *High* nhưng tiềm ẩn nguy cơ thiếu hụt nguồn lực ở các vòng phỏng vấn sâu nếu không tối ưu hóa kịp thời.\n\n---\n\n### 2. Đánh giá Phễu tuyển dụng (Funnel Analysis)\n* **Top-of-funnel (Sàng lọc hồ sơ):** Tỷ lệ lọc đạt 78% cho thấy bộ tiêu chí ban đầu (JD) rõ ràng và đội ngũ tuyển dụng sơ loại hiệu quả. Tuy nhiên, số lượng 58 ứng viên cho 16 vị trí (trung bình chưa đến 4 ứng viên/vị trí) phản ánh **nguồn cung đầu vào còn khá mỏng**, dễ dẫn đến áp lực thời gian khi ứng viên bỏ ngang ở các vòng sau.\n* **Chất lượng ứng viên:** Điểm trung bình 81.8/100 chứng minh năng lực chuyên môn của nhóm ứng viên đạt chuẩn là rất tốt. Điểm nghẽn hiện tại không nằm ở chất lượng hồ sơ mà nằm ở **tỷ lệ chuyển đổi phễu (68%)**, cho thấy độ rơi ứng viên giữa các vòng phỏng vấn chuyên môn hoặc thương lượng Offer là đáng kể, gây lãng phí chi phí tìm kiếm ban đầu.\n\n---\n\n### 3. Khuyến nghị hành động tối ưu chi phí & thời gian\nĐể tăng tỷ lệ chuyển đổi, rút ngắn Time-to-Hire và tiết kiệm Cost-per-Hire cho 16 vị trí đang mở, Ban Giám đốc cần chỉ đạo thực hiện 3 hành động chiến lược sau:\n\n1. **Mở rộng và đa dạng hóa kênh Sourcing (Tối ưu Cost-per-Hire):**\n   * *Hành động:* Giảm sự phụ thuộc vào các kênh tuyển dụng tốn phí cao. Tăng cường chương trình giới thiệu nội bộ (Employee Referral) và đẩy mạnh xây dựng thương hiệu tuyển dụng trên mạng xã hội chuyên nghiệp để tăng tỷ lệ ứng viên nộp đơn (mục tiêu nâng số lượng ứng viên/vị trí lên tối thiểu 6-8 người).\n2. **Chuẩn hóa quy trình phỏng vấn và Rút ngắn Time-to-Offer (Chống rớt phễu):**\n   * *Hành động:* Tích hợp các vòng phỏng vấn (HR & Chuyên môn) hoặc áp dụng công cụ phỏng vấn tự động vòng đầu. Rút ngắn thời gian từ lúc phỏng vấn cuối cùng đến khi phát hành Offer xuống dưới 48 giờ nhằm giữ chân nhóm ứng viên chất lượng cao (điểm >80) trước khi bị đối thủ cạnh tranh thu hút.\n3. **Ứng dụng công nghệ tự động hóa phễu tuyển dụng (Tối ưu hiệu suất):**\n   * *Hành động:* Đưa hệ thống ATS (Applicant Tracking System) vào tự động hóa việc chăm sóc ứng viên (automated nurturing) và lọc CV bằng AI, giúp giảm tải 30% thời gian hành chính cho đội ngũ Recruiter và nâng tỷ lệ chuyển đổi toàn phễu vượt mốc 75%.\n\n---\n*Trân trọng báo cáo,*  \n**Tác tử AI Cố vấn Nhân sự Chiến lược (CHRO Consultant AI Agent)**",
+      "task_id": "TASK-WF3-356483-NYW0O",
+      "workflow": "WF3",
+      "api_persistence_result": {
+        "endpoint": "POST /api/reports",
+        "service_layer": "Backend_Reporting_Service",
+        "status": "SAVED_SECURELY"
+      },
+      "audit_trail": {
+        "endpoint": "POST /api/workflow-logs",
+        "action": "STRATEGIC_REPORT_GENERATED",
+        "report_title": "Báo Cáo Phân Tích Hiệu Suất Tuyển Dụng & Chiến Lược Nhân Sự Toàn Diện",
+        "timestamp": "2026-12-25T05:42:42.582Z"
+      },
+      "alert_channel": "Executive Board Dashboard & Corporate Email",
+      "delivery_status": "DELIVERED"
+    },
+    "error": null
+  },
+  {
     "taskId": "TASK-WF4-447553-YXS79",
     "workflow": "WF4",
     "queue": "wf4.interview_scheduling.request",
