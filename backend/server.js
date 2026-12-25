@@ -29,7 +29,7 @@ const db = mysql.createPool({
 
 const app = express();
 const PORT = process.env.PORT || 3000;
-const N8N_URL = process.env.N8N_URL || (process.env.RENDER ? "https://wives-rules-freeze-lifetime.trycloudflare.com" : "http://localhost:5678");
+const N8N_URL = process.env.N8N_URL || (process.env.RENDER ? "" : "http://localhost:5678");
 
 const path = require("path");
 
@@ -48,6 +48,7 @@ app.get("/api/health", (req, res) => {
     const qStatus = queueService.getQueueStatus();
     res.json({
         message: "AI Recruitment Agent Backend is running!",
+        revision: process.env.RENDER_GIT_COMMIT?.slice(0, 12),
         queue_broker: qStatus.broker_mode,
         rabbitmq_connected: qStatus.rabbitmq_connected
     });
@@ -2530,7 +2531,7 @@ app.post("/api/candidates/send-offer", async (req, res) => {
         }
 
         // Kích hoạt Luồng 5 gửi email Offer chính thức
-        console.log(`[Send-Offer] Đang gửi thư Offer tới ${candEmail} qua Luồng 5 n8n (${N8N_URL})...`);
+        console.log(`[Send-Offer] Đang gửi thư Offer tới ${candEmail} qua Luồng 5 n8n...`);
         fetch(`${N8N_URL}/webhook/send-interview-invite`, {
             method: "POST",
             headers: { "Content-Type": "application/json" },

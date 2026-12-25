@@ -29,7 +29,7 @@ const DATA_DIR = path.join(__dirname, "data");
 const TASKS_FILE = path.join(DATA_DIR, "queue_tasks.json");
 
 const RABBITMQ_URL = process.env.RABBITMQ_URL || "amqp://recruitment:recruitment123@127.0.0.1:5672";
-const RABBITMQ_HTTP_URL = process.env.RABBITMQ_HTTP_URL || (process.env.RENDER ? "https://subsidiaries-sql-operate-inclusion.trycloudflare.com" : "http://127.0.0.1:15672");
+const RABBITMQ_HTTP_URL = process.env.RABBITMQ_HTTP_URL || (process.env.RENDER ? "" : "http://127.0.0.1:15672");
 const RABBITMQ_USER = process.env.RABBITMQ_USER || "recruitment";
 const RABBITMQ_PASS = process.env.RABBITMQ_PASS || "recruitment123";
 const N8N_DIRECT_RABBITMQ = process.env.N8N_DIRECT_RABBITMQ === "true";
@@ -274,7 +274,7 @@ async function initQueueBroker() {
     try {
         await ensureRabbitMqQueuesHttp();
         brokerMode = "RabbitMQ (HTTP API)";
-        console.log(`✅ [QueueService] Đã kết nối RabbitMQ qua Management HTTP API (${RABBITMQ_HTTP_URL})`);
+        console.log(`✅ [QueueService] Đã kết nối RabbitMQ qua Management HTTP API`);
         return;
     } catch (_) {
         // Bỏ qua nếu đang chạy trên Render Free Tier không có RabbitMQ
