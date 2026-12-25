@@ -67,6 +67,12 @@ def transcribe(data):
 
 
 class SpeechHandler(BaseHTTPRequestHandler):
+    def do_GET(self):
+        if self.path == "/healthz":
+            self.output("application/json", b'{"ready":true}')
+        else:
+            self.send_error(404)
+
     def do_POST(self):
         limits = {"/tts": 8192, "/asr": 32 * 1024 * 1024}
         if self.path not in limits:
@@ -102,5 +108,7 @@ class SpeechHandler(BaseHTTPRequestHandler):
 
 if __name__ == "__main__":
     port = int(os.environ.get("INTERVIEW_SPEECH_PORT", "35145"))
+    if os.environ.get("RENDER") == "true":
+        recognizer()
     print(f"Vietnamese speech on 127.0.0.1:{port}", flush=True)
     ThreadingHTTPServer(("127.0.0.1", port), SpeechHandler).serve_forever()

@@ -44,12 +44,17 @@ app.get("/", (req, res) => {
 });
 
 // Kiểm tra backend + trạng thái Message Queue
-app.get("/api/health", (req, res) => {
+app.get("/api/health", async (req, res) => {
     const qStatus = queueService.getQueueStatus();
+    const speechPort = Number(process.env.INTERVIEW_SPEECH_PORT || 35145);
+    const asrReady = await fetch(`http://127.0.0.1:${speechPort}/healthz`, {
+        signal: AbortSignal.timeout(800)
+    }).then(response => response.ok, () => false);
     res.json({
         message: "AI Recruitment Agent Backend is running!",
         revision: process.env.RENDER_GIT_COMMIT?.slice(0, 12),
         ai_invite_configured: autoInviteEnabled() && Boolean(N8N_URL),
+        interview_asr_ready: asrReady,
         queue_broker: qStatus.broker_mode,
         rabbitmq_connected: qStatus.rabbitmq_connected,
         rabbitmq_issue: qStatus.rabbitmq_issue,
@@ -3000,6 +3005,16 @@ queueService.registerCallbackHandler(async (message) => {
 
 app.listen(PORT, "0.0.0.0", () => {
     console.log(`Backend running at http://localhost:${PORT}`);
+    if (process.env.RENDER === "true") {
+        const speech = require("node:child_process").spawn("python3", [path.join(__dirname, "interview-speech.py")], {
+            env: { ...process.env, PYTHONPATH: path.join(__dirname, ".speech-runtime", "render-deps") },
+            stdio: ["ignore", "inherit", "inherit"]
+        });
+        speech.on("error", error => console.warn("[Phỏng vấn AI] Không khởi động được bộ chép lời:", error.code));
+        speech.on("exit", code => {
+            if (code) console.warn("[Phỏng vấn AI] Bộ chép lời đã dừng:", code);
+        });
+    }
     queueService.initQueueBroker().catch(err => {
         console.warn("[QueueService] Khởi tạo broker gặp lỗi:", err.message);
     });
