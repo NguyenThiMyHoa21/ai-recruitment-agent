@@ -114,7 +114,8 @@ function render(data) {
   el('sync').textContent = data.completed
     ? (data.synced ? 'Đã lưu kết quả vào luồng quản lý ứng viên.' : 'Bản ghi đã lưu. Chưa có xác nhận đồng bộ vào luồng quản lý ứng viên.')
     : (data.link ? 'Đã lên lịch ' + data.time : 'Liên kết đã hết hạn.');
-  el('events').textContent = 'Mốc cần xem lại: ' + (data.events.map(event =>
+  el('events').textContent = 'Tab phỏng vấn bị ẩn: ' + (data.tabHiddenCount ?? 0)
+    + ' lần. Mốc cần xem lại: ' + ((data.events || []).map(event =>
     new Date(event.timestamp).toLocaleTimeString('vi-VN') + ' · ' + event.message).join(' / ') || 'Chưa có sự kiện.');
   data.answers.forEach((item, index) => {
     const article = document.createElement('article');
@@ -123,13 +124,9 @@ function render(data) {
     title.textContent = (index + 1) + '. ' + item.question;
     article.append(title);
     const method = item.score === null ? 'Đối chiếu từ khóa' : 'Gemini · ' + item.score + '/100';
-    const lines = ['Tiêu chí tham chiếu: ' + item.reference];
-    if (item.source === 'video') {
-      lines.push(item.answer ? 'Bản chép lời: ' + item.answer : 'Chưa có bản chép lời. Hãy nghe câu trả lời trong video.');
-    } else {
-      lines.unshift('Câu trả lời: ' + item.answer);
-      lines.push(method + ' · ' + item.feedback);
-    }
+    const lines = [item.answer ? 'Bản chép lời: ' + item.answer :
+      'Chưa nhận dạng được lời nói. Có thể nghe lại video của câu này.', 'Tiêu chí tham chiếu: ' + item.reference];
+    if (item.source !== 'video') lines.push(method + ' · ' + item.feedback);
     for (const text of lines) {
       const p = document.createElement('p');
       p.textContent = text;

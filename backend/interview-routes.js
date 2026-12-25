@@ -53,6 +53,15 @@ function canSendInvitation(page) {
         ["localhost", "127.0.0.1", "[::1]"].includes(new URL(page).hostname));
 }
 
+function countHiddenTabs(events = []) {
+    return events.filter(event => event.type === "TAB_HIDDEN").length;
+}
+
+function tabHiddenCount(s, room) {
+    const previous = s.tabHiddenCount ?? countHiddenTabs(s.events);
+    return previous + (s.completed ? 0 : (room?.tab_hidden_count ?? countHiddenTabs(room?.violations)));
+}
+
 function invitationData(s, candidate) {
     return {
         name: s.name, time: s.time, link: invite(s), notified: s.notified,
@@ -183,6 +192,7 @@ function createInterviewRouter({ findCandidateRecord, schedule, saveResult }) {
             name: s.name, position: s.position, time: s.time, completed: s.completed, synced: s.synced,
             link: !s.completed && Date.now() < s.expires ? invite(s) : null,
             events: s.completed ? s.events : [...(s.events || []), ...(room?.violations || [])],
+            tabHiddenCount: tabHiddenCount(s, room),
             answers: s.answers, id: s.id, summary: s.summary, recorded: s.consentAt
         });
     });
@@ -250,7 +260,10 @@ function createInterviewRouter({ findCandidateRecord, schedule, saveResult }) {
         if (!camera.isDemoSessionActive(room)) {
             const cand = await findCandidateRecord(s.cid);
             if (!cand) return res.status(404).json({ message: "Không tìm thấy hồ sơ." });
-            if (room) s.events = [...(s.events || []), ...room.violations];
+            if (room) {
+                s.tabHiddenCount = tabHiddenCount(s, room);
+                s.events = [...(s.events || []), ...room.violations];
+            }
             room = await camera.createOrResumeSession(cand, { monitoringOnly: true, fresh: true });
             room.interview_id = s.id;
             camera.saveSessionsToDisk();
@@ -297,6 +310,7 @@ function createInterviewRouter({ findCandidateRecord, schedule, saveResult }) {
         if (s.answers.length !== limit) return res.status(409).json({ message: "Chưa trả lời đủ câu hỏi." });
         const room = camera.getSession(s.room);
         if (room) {
+            s.tabHiddenCount = tabHiddenCount(s, room);
             s.events = [...(s.events || []), ...room.violations];
             camera.completeDemoSession(room);
         }

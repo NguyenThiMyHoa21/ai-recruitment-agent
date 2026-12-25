@@ -280,7 +280,7 @@ async function startCameraPage(interview = null) {
   if (!isFront) return;
 
   document.addEventListener('visibilitychange', () => {
-    if (!stream || ended || !document.hidden) return;
+    if ((!stream && !interview) || ended || !document.hidden) return;
     request(`${path}/events`, token, {}, { keepalive: true }).catch(() => {});
   });
 

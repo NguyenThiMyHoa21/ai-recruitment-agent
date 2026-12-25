@@ -460,6 +460,10 @@ function recordViolation({ session_id, type, severity, message }) {
         timestamp: new Date().toISOString()
     };
 
+    if (entry.type === "TAB_HIDDEN") {
+        session.tab_hidden_count = (session.tab_hidden_count ??
+            session.violations.filter(event => event.type === "TAB_HIDDEN").length) + 1;
+    }
     session.violations.unshift(entry);
     if (session.violations.length > 50) session.violations.pop();
 

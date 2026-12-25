@@ -53,6 +53,7 @@ function setupAiInterview(startCamera) {
   const badge = el('voice-label');
   let progress, stream, recording, speechTimer, utterance, audio, audioUrl, speechRequest;
   let sending = false;
+  let restartQuestion = false;
   const context = new URLSearchParams();
 
   function stopReading() {
@@ -79,25 +80,37 @@ function setupAiInterview(startCamera) {
       recognition.lang = 'vi-VN';
       recognition.continuous = true;
       recognition.interimResults = true;
+      take.speechDone = new Promise(resolve => { take.resolveSpeech = resolve; });
       recognition.onresult = event => {
         if (recording !== take) return;
-        take.text = Array.from(event.results, result => result[0].transcript).join(' ').trim().slice(0, 4000);
+        const text = Array.from(event.results, result => result[0].transcript).join(' ');
+        take.text = [take.previousText, text].filter(Boolean).join(' ').trim().slice(0, 4000);
       };
+      recognition.onerror = event => { take.speechError = event.error; };
       recognition.onend = () => {
         take.recognition = null;
-        take.resolveSpeech();
+        if (recording === take && !take.stopping && !take.speechError && stream?.active) {
+          try {
+            recognition.start();
+            take.recognition = recognition;
+            take.previousText = take.text;
+            return;
+          } catch { /* The server may transcribe the saved recording. */ }
+        }
+        take.resolveSpeech?.();
       };
       recognition.start();
       take.recognition = recognition;
-      take.speechDone = new Promise(resolve => { take.resolveSpeech = resolve; });
     } catch {
       take.recognition = null;
+      take.resolveSpeech?.();
     }
   }
 
   function stopRecording() {
     const take = recording;
     if (!take || take.recorder.state === 'inactive') return;
+    take.stopping = true;
     clearInterval(take.timer);
     take.recorder.stop();
     take.recognition?.stop();
@@ -135,9 +148,9 @@ function setupAiInterview(startCamera) {
     state.textContent = 'Đang ghi';
     status.textContent = '';
     note.textContent = 'Bạn hãy nói trực tiếp vào micro. Bản ghi sẽ tự gửi khi hết giờ.';
-    let seconds = 120;
+    const deadline = Date.now() + 120000;
     take.timer = setInterval(() => {
-      seconds--;
+      const seconds = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
       el('countdown').textContent = new Date(seconds * 1000).toISOString().slice(14, 19);
       if (seconds <= 0) form.requestSubmit();
     }, 1000);
@@ -242,7 +255,7 @@ function setupAiInterview(startCamera) {
         return;
       }
       await post('video/' + progress.index, clip);
-      if (take.recognition) {
+      if (take.speechDone) {
         await Promise.race([take.speechDone, new Promise(resolve => setTimeout(resolve, 1800))]);
       }
       progress = await post('answer', { answer: take.text, index: progress.index });
@@ -294,11 +307,21 @@ function setupAiInterview(startCamera) {
       context.connected = active => {
         stream = active;
         render();
+        if (restartQuestion) {
+          restartQuestion = false;
+          status.textContent = 'Camera đã bật lại. Hãy trả lời lại câu này.';
+        }
       };
       context.disconnected = () => {
         stream = null;
         stopReading();
+        if (!sending && progress.question) restartQuestion = true;
         stopRecording();
+        if (restartQuestion) {
+          recording = null;
+          send.disabled = true;
+          note.textContent = 'Bật lại camera để ghi lại câu này từ đầu.';
+        }
         read.hidden = true;
         if (!recording && progress.question) state.textContent = 'Đã tắt camera';
       };
