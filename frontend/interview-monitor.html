@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>Giám sát phỏng vấn · HR</title>
+  <link rel="stylesheet" href="interview-monitor.css">
+  <script src="interview-shell.js" defer></script>
+  <script src="interview-monitor.js" defer></script>
+</head>
+<body data-page="hr">
+  <main>
+    <a class="crumb" href="interview-management.html" data-icon="calendar">Lịch phỏng vấn</a>
+    <header class="heading">
+      <div>
+        <h1>Giám sát phỏng vấn</h1>
+        <p id="room-title">Theo dõi hình ảnh từ laptop và điện thoại của ứng viên.</p>
+      </div>
+      <a class="button secondary" id="go-report" href="interview-management.html" data-icon="robot">Phỏng vấn AI</a>
+    </header>
+    <section class="panel setup" aria-label="Kết nối phòng phỏng vấn">
+      <form id="room-form" class="actions">
+        <label data-icon="users">Mã ứng viên<input name="candidate" type="number" min="1" step="1" required placeholder="Nhập ID"></label>
+        <div class="hr-input">
+          <label for="key" data-icon="key">Mã truy cập HR</label>
+          <div class="secret">
+            <input id="key" name="key" type="password" autocomplete="off" required placeholder="Nhập mã HR của hệ thống">
+            <button id="reveal" type="button" data-icon="eye" aria-label="Hiện hoặc ẩn mã HR" title="Hiện mã HR"></button>
+          </div>
+        </div>
+        <button id="review-room" data-icon="video" type="submit">Xem phiên gần nhất</button>
+        <button id="open-room" data-icon="plus" class="secondary" type="submit">Mở phòng chỉ có camera</button>
+      </form>
+      <div class="help compact">
+        <span>Lấy mã HR trong terminal của dự án</span>
+        <div class="command"><code id="command">npm run hr:key</code><button type="button" id="copy-command" class="plain" data-icon="copy">Sao chép</button></div>
+      </div>
+      <p id="room-status" class="status" role="status"></p>
+      <div id="invite-panel" class="invite" hidden>
+        <label>Liên kết phòng chỉ có camera<input id="room-link" readonly></label>
+        <button id="copy-room-link" class="secondary" type="button" data-icon="copy">Sao chép liên kết</button>
+      </div>
+    </section>
+    <div class="feeds">
+      <section class="panel" aria-labelledby="front-title">
+        <h2 id="front-title" data-icon="laptop">Camera trước <small>Laptop</small></h2>
+        <div class="feed"><img id="front-frame" alt="Ảnh mới nhất từ camera trước" hidden>
+          <div class="waiting" data-icon="video">Đang chờ ứng viên bật camera</div>
+        </div>
+        <p id="front-status" class="status connection">Chưa kết nối</p>
+      </section>
+      <section class="panel" aria-labelledby="back-title">
+        <h2 id="back-title" data-icon="mobile">Camera sau <small>Điện thoại</small></h2>
+        <div class="feed"><img id="back-frame" alt="Ảnh mới nhất từ camera sau" hidden>
+          <div class="waiting" data-icon="mobile">Đang chờ điện thoại quét mã QR</div>
+        </div>
+        <p id="back-status" class="status connection">Chưa kết nối</p>
+      </section>
+    </div>
+    <section class="panel" aria-labelledby="events-title">
+      <h2 id="events-title" data-icon="clock">Sự kiện cần xem lại</h2>
+      <p id="empty-events">Khi ứng viên chuyển sang tab khác, thời điểm sẽ xuất hiện ở đây.</p>
+      <ul id="event-list" class="events"></ul>
+    </section>
+  </main>
+</body>
+</html>

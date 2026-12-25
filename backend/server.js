@@ -795,11 +795,15 @@ async function executeCvScreeningWorker(rawPayload, meta = {}) {
     }
     saveCandidatesToFile();
 
-    // ĐẠT SƠ LOẠI (LUỒNG 2): Lưu hồ sơ vào danh sách CHỜ XẾP LỊCH (Phương án A - Chuẩn Human-in-the-Loop)
-    if (isApproved) {
-        console.log(`[Auto-Screening] Ứng viên ${candidateName} ĐẠT SƠ LOẠI (${matchScore}đ) ➜ Lưu trạng thái CHỜ XẾP LỊCH (Đợi HR xem xét và bấm "Xếp Lịch AI" trên giao diện)...`);
-    } else {
-        console.log(`[Auto-Screening] Ứng viên ${candidateName} BỊ LOẠI SƠ LOẠI (${matchScore}đ) ➜ Tự động gửi thư từ chối Gmail (Luồng 5)...`);
+    let interviewInvite = null;
+    if (isApproved && autoInviteEnabled()) {
+        try {
+            const invitation = await issueInterviewInvitation(candRecord, scheduleAiInterview);
+            interviewInvite = invitation && { time: invitation.time, notified: invitation.notified };
+        } catch (error) {
+            console.warn("[WF2] Không thể tự động xếp lịch phỏng vấn AI:", error.message);
+        }
+    } else if (!isApproved) {
         executeAutoNotifyReject({
             candidate_id: newCandidateId,
             candidate_name: candidateName,
@@ -815,6 +819,7 @@ async function executeCvScreeningWorker(rawPayload, meta = {}) {
         candidateId: newCandidateId,
         data: {
             ...resultJson,
+            interview_invite: interviewInvite,
             candidate_id: newCandidateId,
             candidate_name: candidateName,
             candidate_email: candidateEmail,
@@ -2753,7 +2758,7 @@ async function findCandidateRecord(candidateId) {
     return null;
 }
 
-const { createInterviewRouter } = require("./interview-routes");
+const { autoInviteEnabled, createInterviewRouter, issueInterviewInvitation } = require("./interview-routes");
 
 async function scheduleAiInterview(cid, page) {
     const time = await getSmartStaggeredInterviewTime(cid);

@@ -87,7 +87,26 @@ CREATE TABLE IF NOT EXISTS `recruitment_reports` (
     `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- 8. Thêm dữ liệu mẫu ban đầu cho tin tuyển dụng
+-- 8. Bảng ai_interview_sessions (Phỏng vấn AI & Giám sát 2 Camera trước/sau)
+CREATE TABLE IF NOT EXISTS `ai_interview_sessions` (
+    `id` INT AUTO_INCREMENT PRIMARY KEY,
+    `session_id` VARCHAR(100) NOT NULL UNIQUE,
+    `candidate_id` INT NOT NULL,
+    `status` VARCHAR(50) DEFAULT 'IN_PROGRESS',
+    `technical_score` DECIMAL(5,2) DEFAULT 0,
+    `integrity_score` DECIMAL(5,2) DEFAULT 100,
+    `overall_score` DECIMAL(5,2) DEFAULT 0,
+    `violation_count` INT DEFAULT 0,
+    `front_cam_connected` TINYINT(1) DEFAULT 0,
+    `back_cam_connected` TINYINT(1) DEFAULT 0,
+    `ai_recommendation` VARCHAR(100),
+    `ai_summary` LONGTEXT,
+    `payload` LONGTEXT,
+    `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    `completed_at` TIMESTAMP NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- 9. Thêm dữ liệu mẫu ban đầu cho tin tuyển dụng
 INSERT INTO `jobs` (`id`, `position`, `department`, `location`, `salary`, `requirements`, `status`)
 VALUES 
 (1, 'Senior Backend Engineer', 'Engineering', 'Đà Nẵng', '35 - 50 Triệu VND', 'Node.js, Express, Docker, MySQL, n8n, Microservices', 'published'),

@@ -1018,11 +1018,15 @@
           const task = json.task;
           if (!task) return;
 
-          if (task.status === 'COMPLETED' && task.result) {
+          if (task.status === 'COMPLETED' && task.result?.data?.candidate_id) {
             clearInterval(timer);
-            const candData = task.result.data || {};
+            const candData = task.result.data;
             const score = Number(candData.match_score || 0);
             const isApproved = (candData.status === 'APPROVED' || candData.status === 'Đạt' || candData.status === 'Đạt sơ loại') && score >= 70;
+
+            const screeningStatus = candData.interview_invite?.notified ? 'Đạt sơ loại – Kiểm tra email mời phỏng vấn AI'
+              : candData.interview_invite?.time ? 'Đạt sơ loại – Đã có lịch, thư mời chưa xác nhận gửi'
+              : 'Đạt sơ loại – Chờ xếp lịch phỏng vấn';
 
             Swal.mixin({
               toast: true,
@@ -1036,7 +1040,7 @@
               icon: isApproved ? 'success' : 'info',
               title: isApproved
                 ? `🎉 AI chấm xong (${score}/100đ): Đạt sơ loại!`
-                : `📋 AI chấm xong (${score}/100đ): Đã gửi phản hồi qua Email`
+                : `📋 AI chấm xong (${score}/100đ): Xem kết quả sàng lọc`
             }).then((r) => {
               if (r.isConfirmed) {
                 Swal.fire({
@@ -1045,7 +1049,7 @@
                   html: `
                     <div class="text-left space-y-2 text-sm">
                       <p><b>Ứng viên:</b> ${payload.candidate_name} · <b>Vị trí:</b> ${payload.position}</p>
-                      <p><b>Điểm đánh giá AI:</b> <span class="font-bold">${score} / 100</span> (${isApproved ? '🟢 Đạt sơ loại – Chờ xếp lịch phỏng vấn' : '🔴 Chưa phù hợp chuyên môn'})</p>
+                      <p><b>Điểm đánh giá AI:</b> <span class="font-bold">${score} / 100</span> (${isApproved ? screeningStatus : '🔴 Chưa phù hợp chuyên môn'})</p>
                       <p class="text-xs text-slate-600"><b>Nhận xét AI:</b> ${candData.ai_evaluation || ''}</p>
                       <p class="text-[11px] text-slate-400">Mã tra cứu: ${taskId}</p>
                     </div>

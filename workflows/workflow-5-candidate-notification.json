@@ -458,7 +458,7 @@
       "parameters": {
         "sendTo": "={{ $json.candidate_email }}",
         "subject": "Thư mời phỏng vấn AI · VKU Tech",
-        "message": "={{ '<p>Chào bạn,</p><p>Mời bạn tham gia phỏng vấn AI vào ' + String($json.interview_time).replace(/[^0-9: -]/g, '') + '. Hãy chuẩn bị camera, micro và trình duyệt Chrome. Buổi phỏng vấn có ghi hình khi bạn đồng ý.</p><p><a href=\"' + String($json.meet_link).replace(/[^a-zA-Z0-9:/.#_?=&%-]/g, '') + '\">Bắt đầu phỏng vấn AI</a></p><p>Liên kết riêng có hạn 7 ngày sau lịch hẹn. Vui lòng giữ kín liên kết này.</p>' }}",
+        "message": "={{ '<p>Chào bạn,</p><p>Bạn đã vượt qua vòng sàng lọc CV. Mời bạn tham gia phỏng vấn AI vào <strong>' + String($json.interview_time).replace(/[^0-9: -]/g, '') + '</strong>.</p>' + ($json.local_only ? '<p>Buổi demo trên máy chạy hệ thống: mở email và liên kết trên đúng máy đó.</p>' : '') + '<p>Đến giờ hẹn, mở liên kết bên dưới trên Chrome và cho phép camera, micro sau khi đồng ý ghi hình.</p><p><a href=\"' + String($json.meet_link).replace(/[^a-zA-Z0-9:/.#_?=&%-]/g, '') + '\">Bắt đầu phỏng vấn AI</a></p><p>Liên kết riêng có hạn 7 ngày sau lịch hẹn. Vui lòng giữ kín liên kết này.</p>' }}",
         "options": {
           "appendAttribution": false
         }
