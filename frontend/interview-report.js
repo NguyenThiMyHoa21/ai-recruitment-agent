@@ -9,6 +9,9 @@ el('candidate').textContent = validId ? 'Hồ sơ #' + cid + ' · ' + subtitle :
 el('monitor').href = 'interview-monitor.html?candidate=' + cid + '&mode=ai';
 el('schedule').hidden = !scheduling;
 const status = el('result');
+const localHost = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
+el('host-key-tip').hidden = localHost;
+el('local-key-tip').hidden = !localHost;
 
 async function call(path, method = 'GET') {
   const response = await fetch(base + path, {
@@ -16,8 +19,12 @@ async function call(path, method = 'GET') {
   });
   if (!response.ok) {
     const data = await response.json().catch(() => ({}));
-    if (response.status === 503) throw new Error('Backend chưa nhận mã HR. Hãy chạy lại npm start, sau đó mở terminal khác và chạy npm run hr:key.');
-    if (response.status === 401) throw new Error('Mã HR không khớp. Hãy sao chép đúng mã từ terminal của máy đang chạy backend.');
+    if (response.status === 503) throw new Error(localHost
+      ? 'Backend chưa nhận mã HR. Kiểm tra cấu hình rồi chạy npm run hr:key.'
+      : 'Host chưa cấu hình mã HR. Hãy liên hệ quản trị viên.');
+    if (response.status === 401) throw new Error(localHost
+      ? 'Mã HR không khớp. Hãy chạy npm run hr:key để lấy mã trên máy này.'
+      : 'Mã HR không khớp. Hãy dùng mã được cấp cho host này.');
     throw new Error(data.message || 'Không đọc được dữ liệu. Kiểm tra mã HR và thử lại.');
   }
   return response;

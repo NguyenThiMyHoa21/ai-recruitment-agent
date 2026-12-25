@@ -32,9 +32,10 @@
             <button id="reveal" type="button" data-icon="eye" aria-label="Hiện hoặc ẩn mã HR" title="Hiện mã HR"></button>
           </div>
           <div id="key-instructions" class="help">
-            <span>Trên máy local, mở Terminal trong VS Code tại thư mục dự án và chạy</span>
-            <div class="command"><code id="command">npm run hr:key</code><button type="button" id="copy-command" class="plain" data-icon="copy">Sao chép</button></div>
-            <details><summary>Ai cấp mã HR?</summary><p>Khi chạy local, backend tạo mã dùng chung cho HR trên máy này. Nếu quản trị viên đã đặt <code>PROCTORING_DEMO_KEY</code> riêng, hãy dùng mã họ cấp. Chỉ gửi cho ứng viên liên kết mời.</p></details>
+            <span id="host-key-tip">Trên host, dùng mã HR do quản trị viên cấp cho môi trường này.</span>
+            <details id="local-key-tip" hidden><summary>Lấy mã HR khi chạy trên máy</summary>
+              <div class="command"><code id="command">npm run hr:key</code><button type="button" id="copy-command" class="plain" data-icon="copy">Sao chép</button></div>
+            </details>
           </div>
           <div class="actions">
             <button id="schedule" type="submit" data-icon="calendar">Xếp lịch và gửi thư mời</button>

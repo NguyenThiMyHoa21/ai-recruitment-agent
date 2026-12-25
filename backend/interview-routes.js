@@ -1,12 +1,13 @@
 const express = require("express");
 const fs = require("fs");
 const path = require("path");
-const { randomUUID, createHmac } = require("crypto");
+const { randomUUID, createHmac, createHash } = require("crypto");
 const camera = require("./proctoring-service");
 const { configuredKey, requireConfiguredKey, requireProctoringHr, matchesToken, roomToken } = require("./proctoring-routes");
 const { buildBank, reviewAnswer } = require("./interview-questions");
 
 const folder = path.join(__dirname, "data", "interviews");
+const questionAudio = path.join(__dirname, "question-audio");
 const limit = 8;
 const busy = new Set();
 const publicPage = "/interview-camera.html";
@@ -235,6 +236,8 @@ function createInterviewRouter({ findCandidateRecord, schedule, saveResult }) {
         const s = res.locals.interview;
         const question = s.bank[s.current]?.question;
         if (!question || Number(req.params.index) !== s.answers.length) return res.sendStatus(404);
+        const audioFile = path.join(questionAudio, createHash("sha256").update(question).digest("hex") + ".mp3");
+        if (fs.existsSync(audioFile)) return res.sendFile(audioFile);
         const response = await speechRequest("tts", JSON.stringify({ text: question }), "application/json");
         if (!response) return res.sendStatus(503);
         res.type("audio/wav").send(Buffer.from(await response.arrayBuffer()));
