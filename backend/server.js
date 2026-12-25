@@ -900,7 +900,7 @@ app.get("/api/candidates", async (req, res) => {
                      WHEN c.approval_status = 'APPROVED' OR c.status = 'Đạt' THEN 'Đạt'
                      ELSE COALESCE(c.status, 'Loại')
                    END as status,
-                   c.ai_evaluation, c.interview_time, c.interviewer_name, c.meeting_link, c.created_at,
+                   c.ai_evaluation, c.interview_time, c.interviewer_name, c.meeting_link, c.notification_status, c.created_at,
                    COALESCE(c.applied_position, j.position, CONCAT('Vị trí #', c.job_id)) as position,
                    COALESCE(c.applied_position, j.position, CONCAT('Vị trí #', c.job_id)) as applied_position
             FROM candidates c
@@ -2578,81 +2578,121 @@ app.post("/api/candidates/send-offer", async (req, res) => {
 });
 
 // Luồng 6: API chấm điểm & đánh giá sau phỏng vấn (Post-Interview Scorecard)
+const pendingScorecardUpdates = new Set();
 app.post("/api/interviews/evaluate", async (req, res) => {
-    const { 
-        candidate_id, 
-        technical_score, 
-        communication_score, 
-        problem_solving_score, 
-        decision, 
-        interviewer_notes, 
-        interviewer_name 
+    const {
+        candidate_id, technical_score, communication_score, problem_solving_score,
+        decision, interviewer_notes
     } = req.body;
+    const cid = Number(candidate_id);
+    const scores = [technical_score, communication_score, problem_solving_score].map(Number);
+    const decisions = {
+        HIRE: ['Đạt', 'APPROVED'],
+        REJECT: ['Loại', 'REJECTED'],
+        ROUND2: ['Phỏng vấn', 'ROUND_2_SCHEDULED']
+    };
+    const aliases = { 'Đạt': 'HIRE', OFFER: 'HIRE', 'Loại': 'REJECT' };
+    const outcome = Object.hasOwn(aliases, decision) ? aliases[decision] : decision;
+    if (!Number.isSafeInteger(cid) || cid < 1 || !Object.hasOwn(decisions, outcome) ||
+        scores.some(score => !Number.isInteger(score) || score < 1 || score > 5)) {
+        return res.status(400).json({ success: false, message: "Chọn đủ ba điểm và quyết định sau phỏng vấn." });
+    }
 
+    const [newStatus, newApprovalStatus] = decisions[outcome];
+    const [technical, communication, problem] = scores;
+    const summary = `Đánh giá buổi phỏng vấn: Kỹ thuật ${technical}/5, Giao tiếp ${communication}/5, Giải quyết vấn đề ${problem}/5. Quyết định: ${outcome}. Nhận xét: ${interviewer_notes || 'Không có'}`;
+    const sentStatus = "Sent_Post_Interview_Rejection";
+
+    if (pendingScorecardUpdates.has(cid)) {
+        return res.status(409).json({ success: false, message: "Phiếu này đang được xử lý." });
+    }
+    pendingScorecardUpdates.add(cid);
     try {
-        if (!candidate_id || !decision) {
-            return res.status(400).json({ success: false, message: "Thiếu candidate_id hoặc decision" });
+        const candidate = await findCandidateRecord(cid);
+        if (!candidate) return res.status(404).json({ success: false, message: "Không tìm thấy hồ sơ." });
+        const localCandidate = MOCK_CANDIDATES.find(c => Number(c.id) === cid);
+        const scorecard = `[Đánh giá PV]: ${summary}`;
+        let savedToDatabase = false;
+        try {
+            const [result] = await db.query(
+                "UPDATE candidates SET status=?, approval_status=?, ai_evaluation=CONCAT_WS(' | ',NULLIF(ai_evaluation,''),?) WHERE id=?",
+                [newStatus, newApprovalStatus, scorecard, cid]
+            );
+            savedToDatabase = result.affectedRows > 0;
+        } catch (error) {
+            if (candidate !== localCandidate) throw error;
+        }
+        if (candidate === localCandidate) {
+            Object.assign(localCandidate, {
+                status: newStatus,
+                approval_status: newApprovalStatus,
+                ai_evaluation: [localCandidate.ai_evaluation, scorecard].filter(Boolean).join(" | ")
+            });
+            saveCandidatesToFile();
+        } else if (!savedToDatabase) {
+            return res.status(404).json({ success: false, message: "Không tìm thấy hồ sơ để lưu đánh giá." });
         }
 
-        let newStatus = 'Phỏng vấn';
-        let newApprovalStatus = 'INTERVIEW_COMPLETED';
-        let noteSummary = `Đánh giá buổi phỏng vấn: Kỹ thuật ${technical_score}/5, Giao tiếp ${communication_score}/5, Giải quyết vấn đề ${problem_solving_score}/5. Quyết định: ${decision}. Nhận xét: ${interviewer_notes || 'Không có'}`;
-
-        if (decision === 'HIRE' || decision === 'Đạt' || decision === 'OFFER') {
-            newStatus = 'Đạt';
-            newApprovalStatus = 'APPROVED';
-        } else if (decision === 'REJECT' || decision === 'Loại') {
-            newStatus = 'Loại';
-            newApprovalStatus = 'REJECTED';
-        } else if (decision === 'ROUND2') {
-            newStatus = 'Phỏng vấn';
-            newApprovalStatus = 'ROUND_2_SCHEDULED';
+        try {
+            if (savedToDatabase) {
+                await db.query(
+                    "INSERT INTO candidate_history (candidate_id, action, note, updated_at) VALUES (?, 'INTERVIEW_EVALUATION', ?, NOW())",
+                    [cid, summary]
+                );
+            } else {
+                MOCK_HISTORY.unshift({ candidate_id: cid, action: "INTERVIEW_EVALUATION", note: summary, created_at: new Date().toISOString() });
+                saveHistoryToFile();
+            }
+        } catch (error) {
+            console.warn("[Đánh giá PV] Không ghi được lịch sử:", error.code);
         }
 
-        // Cập nhật candidate
-        await db.query(`
-            UPDATE candidates 
-            SET status = ?, approval_status = ?, ai_evaluation = CONCAT(COALESCE(ai_evaluation, ''), ' | [Đánh giá PV]: ', ?)
-            WHERE id = ?
-        `, [newStatus, newApprovalStatus, noteSummary, Number(candidate_id)]);
-
-        // Ghi Audit Trail
-        await db.query(`
-            INSERT INTO candidate_history (candidate_id, action, note, updated_at)
-            VALUES (?, 'INTERVIEW_EVALUATION', ?, NOW())
-        `, [Number(candidate_id), noteSummary]);
-
-        // Nếu Loại sau phỏng vấn -> Tự động kích hoạt Luồng 5 gửi thư từ chối sau phỏng vấn
-        if (newStatus === 'Loại') {
-            const [cRows] = await db.query("SELECT * FROM candidates WHERE id = ?", [Number(candidate_id)]);
-            if (cRows && cRows.length > 0) {
-                const cand = cRows[0];
-                fetch(`${N8N_URL}/webhook/send-interview-invite`, {
-                    method: "POST",
-                    headers: { "Content-Type": "application/json" },
-                    signal: AbortSignal.timeout(15000),
-                    body: JSON.stringify({
-                        candidate_id: Number(cand.id),
-                        candidate_name: cand.full_name || cand.name,
-                        candidate_email: cand.email,
-                        position: cand.applied_position,
-                        notification_type: "rejection_post_interview",
-                        status: "REJECTED",
-                        evaluation: noteSummary
-                    })
-                }).catch(e => console.warn(e));
+        let mailStatus = "not_applicable";
+        if (outcome === "REJECT") {
+            mailStatus = candidate.notification_status === sentStatus ? "sent" : "unconfirmed";
+            const email = String(candidate.email || "").trim();
+            // Workflow 5 chuyển các địa chỉ mẫu sang hộp thư demo.
+            const canSend = N8N_URL && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) &&
+                !/example\.com|ungvien@vku\.udn\.vn/i.test(email);
+            if (mailStatus !== "sent" && canSend) {
+                try {
+                    const response = await fetch(`${N8N_URL}/webhook/send-interview-invite`, {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        signal: AbortSignal.timeout(45000),
+                        body: JSON.stringify({
+                            candidate_id: cid,
+                            candidate_name: candidate.full_name || candidate.name,
+                            candidate_email: email,
+                            position: candidate.applied_position || candidate.position,
+                            notification_type: "rejection_post_interview",
+                            status: "REJECTED",
+                            evaluation: summary
+                        })
+                    });
+                    const receipt = await response.json();
+                    if (response.ok && receipt.success === true && Number(receipt.data?.candidate_id) === cid &&
+                        receipt.data?.candidate_email === email && receipt.data?.status === "Sent_Constructive_Rejection") {
+                        mailStatus = "sent";
+                        if (savedToDatabase) {
+                            await db.query("UPDATE candidates SET notification_status=? WHERE id=?", [sentStatus, cid]);
+                        } else {
+                            localCandidate.notification_status = sentStatus;
+                            saveCandidatesToFile();
+                        }
+                    }
+                } catch (error) {
+                    console.warn("[Đánh giá PV] Lỗi khi xác nhận hoặc ghi trạng thái gửi thư:", error.code || error.name);
+                }
             }
         }
 
-        res.json({
-            success: true,
-            message: `Đã lưu đánh giá phỏng vấn và chuyển trạng thái ứng viên #${candidate_id} sang "${newStatus}" (${decision})!`,
-            decision,
-            new_status: newStatus
-        });
+        res.json({ success: true, decision: outcome, new_status: newStatus, mail_status: mailStatus });
     } catch (err) {
         console.error("Lỗi đánh giá phỏng vấn:", err);
-        res.status(500).json({ success: false, message: "Lỗi đánh giá phỏng vấn: " + err.message });
+        res.status(500).json({ success: false, message: "Không lưu được đánh giá phỏng vấn." });
+    } finally {
+        pendingScorecardUpdates.delete(cid);
     }
 });
 

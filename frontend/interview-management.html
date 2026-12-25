@@ -647,8 +647,9 @@
             <div class="bg-slate-50 p-3.5 rounded-xl border border-slate-200 space-y-1.5">
               <label class="block text-xs font-bold text-slate-700">1. Kỹ Năng Chuyên Môn</label>
               <select id="evalTechScore" class="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs font-bold bg-white focus:outline-none focus:border-purple-600">
+                <option value="" disabled>Chọn điểm</option>
                 <option value="5">⭐⭐⭐⭐⭐ 5/5 - Xuất sắc</option>
-                <option value="4" selected>⭐⭐⭐⭐ 4/5 - Tốt</option>
+                <option value="4">⭐⭐⭐⭐ 4/5 - Tốt</option>
                 <option value="3">⭐⭐⭐ 3/5 - Đạt yêu cầu</option>
                 <option value="2">⭐⭐ 2/5 - Còn yếu</option>
                 <option value="1">⭐ 1/5 - Không đạt</option>
@@ -658,8 +659,9 @@
             <div class="bg-slate-50 p-3.5 rounded-xl border border-slate-200 space-y-1.5">
               <label class="block text-xs font-bold text-slate-700">2. Giao Tiếp & Văn Hóa</label>
               <select id="evalCommScore" class="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs font-bold bg-white focus:outline-none focus:border-purple-600">
+                <option value="" disabled>Chọn điểm</option>
                 <option value="5">⭐⭐⭐⭐⭐ 5/5 - Xuất sắc</option>
-                <option value="4" selected>⭐⭐⭐⭐ 4/5 - Tốt</option>
+                <option value="4">⭐⭐⭐⭐ 4/5 - Tốt</option>
                 <option value="3">⭐⭐⭐ 3/5 - Trung bình</option>
                 <option value="2">⭐⭐ 2/5 - Thụ động</option>
                 <option value="1">⭐ 1/5 - Không phù hợp</option>
@@ -669,8 +671,9 @@
             <div class="bg-slate-50 p-3.5 rounded-xl border border-slate-200 space-y-1.5">
               <label class="block text-xs font-bold text-slate-700">3. Xử Lý Tình Huống</label>
               <select id="evalProblemScore" class="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs font-bold bg-white focus:outline-none focus:border-purple-600">
+                <option value="" disabled>Chọn điểm</option>
                 <option value="5">⭐⭐⭐⭐⭐ 5/5 - Rất nhạy bén</option>
-                <option value="4" selected>⭐⭐⭐⭐ 4/5 - Tốt</option>
+                <option value="4">⭐⭐⭐⭐ 4/5 - Tốt</option>
                 <option value="3">⭐⭐⭐ 3/5 - Chấp nhận được</option>
                 <option value="2">⭐⭐ 2/5 - Rối ren</option>
                 <option value="1">⭐ 1/5 - Không giải quyết được</option>
@@ -684,6 +687,7 @@
               <i class="fa-solid fa-gavel text-purple-600 mr-1"></i> Quyết Định Sau Buổi Phỏng Vấn:
             </label>
             <select id="evalDecision" class="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-sm font-bold bg-white focus:outline-none focus:border-purple-600">
+              <option value="" disabled>Chọn quyết định</option>
               <option value="HIRE" class="text-emerald-700 font-bold">🟢 HIRE - ĐẠT & TUYỂN DỤNG (Chuyển trạng thái Đạt)</option>
               <option value="ROUND2" class="text-sky-700 font-bold">🔵 ROUND 2 - PHỎNG VẤN VÒNG TIẾP THEO (Giữ trạng thái PV)</option>
               <option value="REJECT" class="text-rose-700 font-bold">🔴 REJECT - LOẠI SAU PHỎNG VẤN (Tự động gửi thư từ chối qua Luồng 5)</option>
@@ -1154,7 +1158,7 @@
               <span class="inline-flex items-center gap-1 text-rose-700 bg-rose-100 px-2.5 py-0.5 rounded-full border border-rose-200 font-bold">
                 <i class="fa-solid fa-circle-xmark text-rose-600"></i> Không đạt phỏng vấn
               </span>
-              <div class="text-[11px] text-slate-500">Đã gửi thư từ chối sau PV & lưu Talent Pool</div>
+              <div class="text-[11px] text-slate-500">${c.notification_status === 'Sent_Post_Interview_Rejection' ? 'Đã gửi thư từ chối sau phỏng vấn' : 'Chưa có xác nhận gửi thư từ chối'}</div>
               <div>
                 <button onclick="openEvaluationModal(${c.id})" class="text-[11px] font-semibold text-purple-700 hover:text-purple-900 transition underline cursor-pointer">
                   Xem lại nhận xét PV
@@ -2088,12 +2092,16 @@
       document.getElementById('evalCandPosition').innerText = cand.applied_position || cand.position || 'Chuyên viên';
       document.getElementById('evalCandLead').innerText = cand.interviewer_name || 'Hội đồng tuyển dụng';
 
-      // Reset fields
-      document.getElementById('evalTechScore').value = '4';
-      document.getElementById('evalCommScore').value = '4';
-      document.getElementById('evalProblemScore').value = '4';
-      document.getElementById('evalDecision').value = 'HIRE';
-      document.getElementById('evalNotes').value = '';
+      const saved = (cand.ai_evaluation || '').split('[Đánh giá PV]: ').at(-1);
+      const scorecard = (cand.ai_evaluation || '').includes('[Đánh giá PV]: ') && saved.match(
+        /^(?:Đánh giá buổi phỏng vấn: )?Kỹ thuật ([1-5])\/5, Giao tiếp ([1-5])\/5, (?:Giải quyết vấn đề|Xử lý(?: tình huống)?) ([1-5])\/5\. Quyết định: (HIRE|REJECT|ROUND2|OFFER|Đạt|Loại)\.\s*(?:Nhận xét:\s*)?([\s\S]*)/
+      );
+      document.getElementById('evalTechScore').value = scorecard?.[1] || '';
+      document.getElementById('evalCommScore').value = scorecard?.[2] || '';
+      document.getElementById('evalProblemScore').value = scorecard?.[3] || '';
+      const aliases = { OFFER: 'HIRE', 'Đạt': 'HIRE', 'Loại': 'REJECT' };
+      document.getElementById('evalDecision').value = aliases[scorecard?.[4]] || scorecard?.[4] || '';
+      document.getElementById('evalNotes').value = scorecard?.[5]?.split(' | ')[0] || '';
 
       const modalEl = document.getElementById('evaluationModal');
       const bsModal = bootstrap.Modal.getOrCreateInstance(modalEl);
@@ -2110,37 +2118,21 @@
       const notes = document.getElementById('evalNotes').value.trim();
 
       if (!candId) return;
+      if (!tech || !comm || !problem || !decision) {
+        Swal.fire({ icon: 'warning', title: 'Chọn đủ ba điểm và quyết định sau phỏng vấn.' });
+        return;
+      }
 
       if (btn) {
         btn.disabled = true;
         btn.innerHTML = '<i class="fa-solid fa-circle-notch fa-spin mr-1"></i> Đang lưu đánh giá...';
       }
 
-      // Optimistic Update trên UI
-      const targetCand = allCandidates.find(c => Number(c.id) === Number(candId));
-      if (targetCand) {
-        if (decision === 'HIRE') {
-          targetCand.status = 'Đạt';
-          targetCand.approval_status = 'APPROVED';
-        } else if (decision === 'REJECT') {
-          targetCand.status = 'Loại';
-          targetCand.approval_status = 'REJECTED';
-        }
-        targetCand.ai_evaluation = (targetCand.ai_evaluation || '') + ` | [Đánh giá PV]: Kỹ thuật ${tech}/5, Giao tiếp ${comm}/5, Xử lý ${problem}/5. Quyết định: ${decision}. ${notes}`;
-        applyFilter();
-        updateCounts();
-        if (currentViewMode === 'calendar') renderWeeklyCalendar();
-      }
-
-      const modalEl = document.getElementById('evaluationModal');
-      const bsModal = bootstrap.Modal.getInstance(modalEl);
-      if (bsModal) bsModal.hide();
-
       try {
         const res = await fetch(`${API_BASE}/api/interviews/evaluate`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          signal: AbortSignal.timeout(5000),
+          signal: AbortSignal.timeout(55000),
           body: JSON.stringify({
             candidate_id: Number(candId),
             technical_score: tech,
@@ -2153,22 +2145,23 @@
         });
 
         const data = await res.json();
+        if (!res.ok || !data.success) throw new Error(data.message || 'Không lưu được đánh giá.');
+        bootstrap.Modal.getInstance(document.getElementById('evaluationModal'))?.hide();
+        const mailUnconfirmed = data.mail_status === 'unconfirmed';
         Swal.fire({
-          icon: decision === 'REJECT' ? 'info' : 'success',
-          title: 'Đã Lưu Đánh Giá Phỏng Vấn!',
-          html: `Tác tử <b>Luồng 6</b> đã cập nhật phiếu đánh giá và đổi trạng thái ứng viên thành <b>${targetCand?.status}</b> (${decision})!<br>${decision === 'REJECT' ? '<small class="text-rose-600 font-semibold mt-1 block">Tác tử Luồng 5 đã được kích hoạt để gửi thư từ chối trang trọng & mang tính xây dựng.</small>' : ''}`,
-          timer: 3500,
-          showConfirmButton: false,
+          icon: mailUnconfirmed ? 'warning' : 'success',
+          title: 'Đã lưu đánh giá phỏng vấn',
+          text: mailUnconfirmed ? 'Chưa có xác nhận gửi thư từ chối. Kiểm tra Executions của Luồng 5 trước khi thử lại.'
+            : data.mail_status === 'sent' ? 'Luồng 5 đã xác nhận gửi thư từ chối.'
+            : `Trạng thái đã cập nhật thành ${data.new_status}.`,
           customClass: { popup: 'rounded-2xl' }
         });
         fetchCandidates();
       } catch (err) {
         Swal.fire({
-          icon: 'success',
-          title: 'Đã Lưu Đánh Giá (Mô phỏng)',
-          text: `Đã cập nhật trạng thái ứng viên #${candId} thành ${targetCand?.status}!`,
-          timer: 2500,
-          showConfirmButton: false,
+          icon: 'error',
+          title: 'Chưa xác nhận lưu đánh giá',
+          text: err.message,
           customClass: { popup: 'rounded-2xl' }
         });
       } finally {
