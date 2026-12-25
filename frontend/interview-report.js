@@ -110,6 +110,19 @@ function render(data) {
   heading.insertAdjacentHTML('afterbegin', interviewIcon('file'));
   el('review-count').textContent = data.answers.length + '/8 câu có bản ghi'
     + (data.completed ? ' · Chờ HR đánh giá' : '');
+  const graded = data.answers.filter(answer => Number.isFinite(answer.score));
+  const score = el('review-score');
+  score.hidden = !data.completed;
+  if (data.completed) {
+    if (graded.length) {
+      const average = Math.round(graded.reduce((sum, answer) => sum + answer.score, 0) / graded.length);
+      score.textContent = 'Điểm AI: ' + average + '/100 · Đã chấm ' + graded.length + '/' + data.answers.length + ' câu.';
+    } else {
+      score.textContent = data.answers.some(answer => answer.answer)
+        ? 'Chưa có điểm AI. HR có thể xem bản chép lời và nhận xét từng câu.'
+        : 'Chưa có điểm AI vì chưa có bản chép lời. HR có thể nghe lại video.';
+    }
+  }
   el('summary').textContent = data.summary || data.position;
   el('sync').textContent = data.completed
     ? (data.synced ? 'Đã lưu kết quả vào luồng quản lý ứng viên.' : 'Bản ghi đã lưu. Chưa có xác nhận đồng bộ vào luồng quản lý ứng viên.')
@@ -123,10 +136,10 @@ function render(data) {
     const title = document.createElement('h2');
     title.textContent = (index + 1) + '. ' + item.question;
     article.append(title);
-    const method = item.score === null ? 'Đối chiếu từ khóa' : 'Gemini · ' + item.score + '/100';
     const lines = [item.answer ? 'Bản chép lời: ' + item.answer :
       'Chưa nhận dạng được lời nói. Có thể nghe lại video của câu này.', 'Tiêu chí tham chiếu: ' + item.reference];
-    if (item.source !== 'video') lines.push(method + ' · ' + item.feedback);
+    if (Number.isFinite(item.score)) lines.push('Gemini · ' + item.score + '/100 · ' + item.feedback);
+    else if (item.answer) lines.push('Chờ Gemini đánh giá nội dung câu trả lời.');
     for (const text of lines) {
       const p = document.createElement('p');
       p.textContent = text;
@@ -150,6 +163,25 @@ function render(data) {
       }
     };
     article.append(button);
+    if (data.completed && item.answer && !Number.isFinite(item.score)) {
+      const grade = document.createElement('button');
+      grade.textContent = 'Chấm câu này bằng Gemini';
+      grade.className = 'secondary';
+      grade.onclick = async () => {
+        grade.disabled = true;
+        grade.textContent = 'Đang chấm…';
+        try {
+          await call('/report/' + data.id + '/grade/' + index, 'POST');
+          el('access').requestSubmit(el('review'));
+        } catch (error) {
+          status.dataset.state = 'error';
+          status.textContent = error.message;
+          grade.textContent = 'Chấm câu này bằng Gemini';
+          grade.disabled = false;
+        }
+      };
+      article.append(grade);
+    }
     if (data.completed && !item.answer) {
       const transcript = document.createElement('button');
       transcript.textContent = 'Chép lời từ video';
@@ -158,11 +190,8 @@ function render(data) {
         transcript.disabled = true;
         transcript.textContent = 'Đang chép lời…';
         try {
-          const response = await call('/video/' + data.id + '/' + index + '/transcript', 'POST');
-          const result = await response.json();
-          const output = document.createElement('p');
-          output.textContent = 'Bản chép lời: ' + result.text;
-          transcript.replaceWith(output);
+          await call('/video/' + data.id + '/' + index + '/transcript', 'POST');
+          el('access').requestSubmit(el('review'));
         } catch (error) {
           status.dataset.state = 'error';
           status.textContent = error.message;

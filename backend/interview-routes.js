@@ -62,6 +62,20 @@ function tabHiddenCount(s, room) {
     return previous + (s.completed ? 0 : (room?.tab_hidden_count ?? countHiddenTabs(room?.violations)));
 }
 
+function summarizeAssessment(s) {
+    const graded = s.answers.filter(answer => Number.isFinite(answer.score));
+    const score = graded.length
+        ? Math.round(graded.reduce((sum, answer) => sum + answer.score, 0) / graded.length)
+        : null;
+    const withoutTranscript = s.answers.filter(answer => !answer.answer?.trim()).length;
+    const pending = s.answers.length - graded.length - withoutTranscript;
+    const methods = [];
+    if (graded.length) methods.push(`Gemini: ${score}/100 trên ${graded.length}/${s.answers.length} câu.`);
+    if (withoutTranscript) methods.push(`${withoutTranscript} câu chưa có bản chép lời.`);
+    if (pending > 0) methods.push(`${pending} câu có bản chép lời đang chờ Gemini chấm.`);
+    return { score, summary: `Phỏng vấn AI · ${s.answers.length} câu. ${methods.join(" ")}` };
+}
+
 function invitationData(s, candidate) {
     return {
         name: s.name, time: s.time, link: invite(s), notified: s.notified,
@@ -193,7 +207,8 @@ function createInterviewRouter({ findCandidateRecord, schedule, saveResult }) {
             link: !s.completed && Date.now() < s.expires ? invite(s) : null,
             events: s.completed ? s.events : [...(s.events || []), ...(room?.violations || [])],
             tabHiddenCount: tabHiddenCount(s, room),
-            answers: s.answers, id: s.id, summary: s.summary, recorded: s.consentAt
+            answers: s.answers, id: s.id,
+            summary: s.completed ? summarizeAssessment(s).summary : s.summary, recorded: s.consentAt
         });
     });
 
@@ -217,6 +232,41 @@ function createInterviewRouter({ findCandidateRecord, schedule, saveResult }) {
         s.answers[index].answer = s.answers[index].answer || text;
         save(s);
         res.json({ text: s.answers[index].answer });
+    });
+
+    router.post("/report/:id/grade/:index", requireProctoringHr, async (req, res) => {
+        const s = read(req.params.id);
+        const index = Number(req.params.index);
+        const answer = Number.isInteger(index) ? s?.answers[index] : null;
+        if (!answer) return res.sendStatus(404);
+        if (!s.completed || busy.has(s.id))
+            return res.status(409).json({ message: "Hãy đợi phiên nộp bài hoặc chấm xong rồi thử lại." });
+        if (!answer.answer?.trim())
+            return res.status(422).json({ message: "Hãy chép lời từ video câu này trước khi chấm." });
+        if (!process.env.GEMINI_API_KEY?.trim())
+            return res.status(503).json({ message: "Máy chủ chưa cấu hình GEMINI_API_KEY để chấm nội dung." });
+        if (Number.isFinite(answer.score)) return res.json({ success: true });
+
+        busy.add(s.id);
+        try {
+            const assessment = await reviewAnswer({
+                position: s.position,
+                bank: [answer],
+                current: 0,
+                answers: s.answers.slice(0, index)
+            }, answer.answer);
+            if (!Number.isFinite(assessment.score))
+                return res.status(503).json({ message: "Gemini chưa trả được điểm. Hãy thử lại sau." });
+            const latestSession = read(s.id);
+            Object.assign(latestSession.answers[index], {
+                source: assessment.source, feedback: assessment.feedback, score: assessment.score
+            });
+            latestSession.summary = summarizeAssessment(latestSession).summary;
+            save(latestSession);
+            res.json({ success: true });
+        } finally {
+            busy.delete(s.id);
+        }
     });
 
     router.use("/session/:id", (req, res, next) => {
@@ -315,14 +365,8 @@ function createInterviewRouter({ findCandidateRecord, schedule, saveResult }) {
             camera.completeDemoSession(room);
         }
         s.completed = new Date().toISOString();
-        const graded = s.answers.filter(a => a.score !== null);
-        const score = graded.length ? Math.round(graded.reduce((total, a) => total + a.score, 0) / graded.length) : null;
-        const videoCount = s.answers.filter(a => a.source === "video").length;
-        const methods = [];
-        if (graded.length) methods.push(`Gemini: ${score}/100 trên ${graded.length} câu.`);
-        if (videoCount) methods.push(`${videoCount} câu cần HR nghe lại video.`);
-        if (graded.length + videoCount < limit) methods.push("Đã đối chiếu từ khóa trong bản chép lời.");
-        s.summary = `Phỏng vấn AI · ${limit} câu. ${methods.join(" ")}`;
+        const { score, summary } = summarizeAssessment(s);
+        s.summary = summary;
         save(s);
         await saveResult(s, score);
         s.synced = await dispatch("update-candidate-status", {

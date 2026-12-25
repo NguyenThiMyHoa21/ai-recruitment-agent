@@ -55,6 +55,7 @@ app.get("/api/health", async (req, res) => {
         revision: process.env.RENDER_GIT_COMMIT?.slice(0, 12),
         ai_invite_configured: autoInviteEnabled() && Boolean(N8N_URL),
         interview_asr_ready: asrReady,
+        interview_gemini_configured: Boolean(process.env.GEMINI_API_KEY?.trim()),
         queue_broker: qStatus.broker_mode,
         rabbitmq_connected: qStatus.rabbitmq_connected,
         rabbitmq_issue: qStatus.rabbitmq_issue,

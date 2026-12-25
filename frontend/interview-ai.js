@@ -342,7 +342,7 @@ function setupAiInterview(startCamera) {
       finish.hidden = true;
       el('camera-title').textContent = 'Đã nộp bài';
       el('camera-description').textContent = 'Cảm ơn bạn đã tham gia phỏng vấn.';
-      status.textContent = 'HR đã có thể nghe và xem lại video từng câu. Bạn có thể đóng trang.';
+      status.textContent = 'Kết quả được xem trong báo cáo HR. Bạn có thể đóng trang.';
       history.replaceState(null, '', location.pathname);
     } catch (error) {
       status.textContent = error.message;
