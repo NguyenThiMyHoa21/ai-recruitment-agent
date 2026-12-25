@@ -77,7 +77,7 @@ async function notifyCandidate(s, candidate) {
     if (!candidate.email || !canSendInvitation(s.page)) return s;
     const notified = await dispatch("interview-schedule", {
         interview_mode: "AI", session_id: s.id, candidate_id: s.cid,
-        proof: token(s, "notification")
+        source: process.env.RENDER ? "render" : "local", proof: token(s, "notification")
     });
     const updated = { ...read(s.id), notified };
     save(updated);

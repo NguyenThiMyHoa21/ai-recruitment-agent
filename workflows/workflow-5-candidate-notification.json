@@ -496,7 +496,7 @@
     {
       "parameters": {
         "method": "POST",
-        "url": "http://172.17.0.1:3000/api/interviews/ai/notification",
+        "url": "={{ $json.body.source === 'render' ? 'https://ai-recruitment-agent-gaan.onrender.com/api/interviews/ai/notification' : 'http://172.17.0.1:3000/api/interviews/ai/notification' }}",
         "sendHeaders": true,
         "headerParameters": {
           "parameters": [

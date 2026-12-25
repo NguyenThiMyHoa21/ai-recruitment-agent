@@ -49,6 +49,7 @@ app.get("/api/health", (req, res) => {
     res.json({
         message: "AI Recruitment Agent Backend is running!",
         revision: process.env.RENDER_GIT_COMMIT?.slice(0, 12),
+        ai_invite_configured: autoInviteEnabled() && Boolean(N8N_URL),
         queue_broker: qStatus.broker_mode,
         rabbitmq_connected: qStatus.rabbitmq_connected,
         rabbitmq_issue: qStatus.rabbitmq_issue,
