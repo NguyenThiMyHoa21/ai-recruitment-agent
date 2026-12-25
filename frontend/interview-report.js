@@ -117,6 +117,8 @@ function render(data) {
     if (graded.length) {
       const average = Math.round(graded.reduce((sum, answer) => sum + answer.score, 0) / graded.length);
       score.textContent = 'Điểm AI: ' + average + '/100 · Đã chấm ' + graded.length + '/' + data.answers.length + ' câu.';
+    } else if (data.grading) {
+      score.textContent = 'Gemini đang tự chấm nội dung sau khi nộp bài. Điểm sẽ xuất hiện trong báo cáo.';
     } else {
       score.textContent = data.answers.some(answer => answer.answer)
         ? 'Chưa có điểm AI. HR có thể xem bản chép lời và nhận xét từng câu.'
@@ -139,7 +141,8 @@ function render(data) {
     const lines = [item.answer ? 'Bản chép lời: ' + item.answer :
       'Chưa nhận dạng được lời nói. Có thể nghe lại video của câu này.', 'Tiêu chí tham chiếu: ' + item.reference];
     if (Number.isFinite(item.score)) lines.push('Gemini · ' + item.score + '/100 · ' + item.feedback);
-    else if (item.answer) lines.push('Chờ Gemini đánh giá nội dung câu trả lời.');
+    else if (item.answer) lines.push(item.source === 'pending' && !data.grading ? item.feedback :
+      'Chờ Gemini đánh giá nội dung câu trả lời.');
     for (const text of lines) {
       const p = document.createElement('p');
       p.textContent = text;
@@ -163,7 +166,7 @@ function render(data) {
       }
     };
     article.append(button);
-    if (data.completed && item.answer && !Number.isFinite(item.score)) {
+    if (data.completed && !data.grading && item.answer && !Number.isFinite(item.score)) {
       const grade = document.createElement('button');
       grade.textContent = 'Chấm câu này bằng Gemini';
       grade.className = 'secondary';
