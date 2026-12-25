@@ -7,7 +7,9 @@ runtime=backend/.speech-runtime
 model=sherpa-onnx-zipformer-vi-30M-int8-2026-02-09
 mkdir -p "$runtime"
 python3 -m pip install --disable-pip-version-check --only-binary=:all: \
-    --target "$runtime/render-deps" sherpa-onnx==2.0.4 av==19.1.0 numpy
+    --target "$runtime/render-deps" sherpa-onnx==2.0.4 numpy \
+    'av==16.1.0; python_version < "3.12"' \
+    'av==19.1.0; python_version >= "3.12"'
 
 archive=$(mktemp)
 trap 'rm -f "$archive"' EXIT
