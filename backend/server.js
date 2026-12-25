@@ -50,7 +50,9 @@ app.get("/api/health", (req, res) => {
         message: "AI Recruitment Agent Backend is running!",
         revision: process.env.RENDER_GIT_COMMIT?.slice(0, 12),
         queue_broker: qStatus.broker_mode,
-        rabbitmq_connected: qStatus.rabbitmq_connected
+        rabbitmq_connected: qStatus.rabbitmq_connected,
+        rabbitmq_issue: qStatus.rabbitmq_issue,
+        rabbitmq_retry_scheduled: qStatus.rabbitmq_retry_scheduled
     });
 });
 

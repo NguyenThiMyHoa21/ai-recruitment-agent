@@ -29,7 +29,7 @@ const DATA_DIR = path.join(__dirname, "data");
 const TASKS_FILE = path.join(DATA_DIR, "queue_tasks.json");
 
 const RABBITMQ_URL = process.env.RABBITMQ_URL || "amqp://recruitment:recruitment123@127.0.0.1:5672";
-const RABBITMQ_HTTP_URL = process.env.RABBITMQ_HTTP_URL || (process.env.RENDER ? "" : "http://127.0.0.1:15672");
+const RABBITMQ_HTTP_URL = (process.env.RABBITMQ_HTTP_URL || (process.env.RENDER ? "" : "http://127.0.0.1:15672")).trim().replace(/\/+$/, "");
 const RABBITMQ_USER = process.env.RABBITMQ_USER || "recruitment";
 const RABBITMQ_PASS = process.env.RABBITMQ_PASS || "recruitment123";
 const N8N_DIRECT_RABBITMQ = process.env.N8N_DIRECT_RABBITMQ === "true";
@@ -38,6 +38,7 @@ let amqpConnection = null;
 let amqpChannel = null;
 let brokerMode = "In-Process Async Queue"; // "RabbitMQ (AMQP)" | "RabbitMQ (HTTP API)" | "In-Process Async Queue"
 let reconnectTimer = null;
+let rabbitIssue = null;
 
 const workerHandlers = new Map();
 let callbackHandler = null;
@@ -130,6 +131,24 @@ function listTasks(limit = 30) {
 // =====================================================================
 // KẾT NỐI RABBITMQ (AMQP NATIVE HOẶC HTTP MANAGEMENT FALLBACK)
 // =====================================================================
+function httpFailure(err) {
+    if (!RABBITMQ_HTTP_URL) return "missing_http_url";
+    if (err.status) return "http_" + err.status;
+    if (err.name === "TimeoutError") return "timeout";
+    if (err.cause?.code === "ENOTFOUND") return "dns_failed";
+    if (err.cause?.code === "ERR_INVALID_URL") return "invalid_url";
+    if (err instanceof SyntaxError) return "invalid_response";
+    return "unreachable";
+}
+
+function useFallback(err) {
+    const issue = httpFailure(err);
+    if (issue !== rabbitIssue) console.warn("[QueueService] RabbitMQ HTTP:", issue);
+    rabbitIssue = issue;
+    brokerMode = "In-Process Async Queue";
+    scheduleReconnect();
+}
+
 async function ensureRabbitMqQueuesHttp() {
     if (!RABBITMQ_HTTP_URL || RABBITMQ_HTTP_URL.includes("placeholder")) {
         throw new Error("RABBITMQ_HTTP_URL chưa được cấu hình");
@@ -141,9 +160,10 @@ async function ensureRabbitMqQueuesHttp() {
         signal: AbortSignal.timeout(4000)
     });
     if (!resp.ok) {
-        throw new Error(`RabbitMQ HTTP API trả về ${resp.status}`);
+        throw Object.assign(new Error("RabbitMQ overview"), { status: resp.status });
     }
-    return true;
+    const overview = await resp.json();
+    if (!overview?.rabbitmq_version) throw new SyntaxError("Invalid RabbitMQ overview");
 }
 
 async function publishRabbitMqHttp(queueName, messageObj) {
@@ -162,7 +182,8 @@ async function publishRabbitMqHttp(queueName, messageObj) {
             payload_encoding: "string"
         })
     });
-    return resp.ok;
+    if (!resp.ok) throw Object.assign(new Error("RabbitMQ publish"), { status: resp.status });
+    return (await resp.json()).routed === true;
 }
 
 async function startAmqpConsumers() {
@@ -221,7 +242,7 @@ async function initQueueBroker() {
         amqplib = null;
     }
 
-    if (amqplib) {
+    if (amqplib && (!process.env.RENDER || process.env.RABBITMQ_URL)) {
         try {
             amqpConnection = await amqplib.connect(RABBITMQ_URL, { timeout: 3000 });
             amqpConnection.on("error", (err) => {
@@ -259,6 +280,7 @@ async function initQueueBroker() {
             }
 
             brokerMode = "RabbitMQ (AMQP)";
+            rabbitIssue = null;
             console.log(`✅ [QueueService] Đã kết nối RabbitMQ AMQP thành công! (${RABBITMQ_URL.replace(/:[^:@]+@/, ":***@")})`);
             console.log(`   📬 Request Queues : WF1, WF2, WF3, WF4, WF5`);
             console.log(`   🔄 Callback Queue : ${QUEUES.CALLBACK_RESPONSE}`);
@@ -274,20 +296,17 @@ async function initQueueBroker() {
     try {
         await ensureRabbitMqQueuesHttp();
         brokerMode = "RabbitMQ (HTTP API)";
+        rabbitIssue = null;
         console.log(`✅ [QueueService] Đã kết nối RabbitMQ qua Management HTTP API`);
         return;
-    } catch (_) {
-        // Bỏ qua nếu đang chạy trên Render Free Tier không có RabbitMQ
+    } catch (err) {
+        useFallback(err);
     }
-
-    // Bước 3: Fallback sang In-Process Async Queue (luôn đảm bảo bất đồng bộ 202 Accepted)
-    brokerMode = "In-Process Async Queue";
-    console.log("ℹ️  [QueueService] Đang chạy chế độ In-Process Async Queue (sẵn sàng tự nâng cấp lên RabbitMQ khi Docker RabbitMQ hoạt động).");
-    scheduleReconnect();
 }
 
 function scheduleReconnect() {
-    if (reconnectTimer || process.env.RENDER) return;
+    if (reconnectTimer) return;
+    if (process.env.RENDER && !process.env.RABBITMQ_URL && !RABBITMQ_HTTP_URL) return;
     reconnectTimer = setTimeout(() => {
         reconnectTimer = null;
         if (brokerMode === "In-Process Async Queue") {
@@ -320,9 +339,10 @@ async function publishToQueue(queueName, envelope) {
 
     if (brokerMode === "RabbitMQ (HTTP API)") {
         try {
-            await publishRabbitMqHttp(queueName, envelope);
-            return true;
-        } catch (_) {}
+            return await publishRabbitMqHttp(queueName, envelope);
+        } catch (err) {
+            useFallback(err);
+        }
     }
 
     return false;
@@ -465,6 +485,8 @@ function getQueueStatus() {
     return {
         broker_mode: brokerMode,
         rabbitmq_connected: brokerMode.startsWith("RabbitMQ"),
+        rabbitmq_issue: rabbitIssue,
+        rabbitmq_retry_scheduled: Boolean(reconnectTimer),
         rabbitmq_management_ui: "http://localhost:15672",
         n8n_direct_rabbitmq: N8N_DIRECT_RABBITMQ,
         queues: QUEUES,
