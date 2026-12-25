@@ -301,6 +301,72 @@
       ],
       "id": "wf6-respond",
       "name": "Step 12: Respond to Webhook"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "id": "is_ai_interview",
+              "leftValue": "={{ $json.body?.event || '' }}",
+              "rightValue": "AI_INTERVIEW_COMPLETED",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        -1100,
+        -190
+      ],
+      "id": "wf6-ai-AI0",
+      "name": "AI0. Phỏng vấn tự động"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://172.17.0.1:3000/api/workflow-logs",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { workflow_name: 'Luồng 6 - Phỏng vấn AI', execution_status: 'SUCCESS', payload: { candidate_id: $json.body.candidate_id, session_id: $json.body.session_id, summary: $json.body.summary, report_path: $json.body.report_path } } }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -850,
+        -190
+      ],
+      "id": "wf6-ai-AI1",
+      "name": "AI1. Ghi nhận báo cáo chờ HR xem"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ {success: true, session_id: $('Step 1: Webhook Trigger').first().json.body.session_id} }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        -560,
+        -190
+      ],
+      "id": "wf6-ai-AI2",
+      "name": "AI2. Xác nhận phiên"
     }
   ],
   "connections": {
@@ -308,7 +374,7 @@
       "main": [
         [
           {
-            "node": "Step 2: Check Payload",
+            "node": "AI0. Phỏng vấn tự động",
             "type": "main",
             "index": 0
           }
@@ -470,6 +536,35 @@
         [
           {
             "node": "Step 12: Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI0. Phỏng vấn tự động": {
+      "main": [
+        [
+          {
+            "node": "AI1. Ghi nhận báo cáo chờ HR xem",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Step 2: Check Payload",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI1. Ghi nhận báo cáo chờ HR xem": {
+      "main": [
+        [
+          {
+            "node": "AI2. Xác nhận phiên",
             "type": "main",
             "index": 0
           }

@@ -29,7 +29,7 @@ const db = mysql.createPool({
 
 const app = express();
 const PORT = process.env.PORT || 3000;
-const N8N_URL = process.env.N8N_URL || (process.env.RENDER ? "https://texas-coating-surplus-invision.trycloudflare.com" : "http://localhost:5678");
+const N8N_URL = process.env.N8N_URL || (process.env.RENDER ? "https://encouraged-actively-burner-theater.trycloudflare.com" : "http://localhost:5678");
 
 const path = require("path");
 
@@ -2283,6 +2283,9 @@ app.post("/api/notifications/send-reminder", async (req, res) => {
             }
         }
 
+        if (String(cand.link || "").endsWith("/interview-camera.html")) {
+            return res.status(409).json({ success: false, message: "Dùng liên kết mời riêng trong Phòng AI để nhắc ứng viên." });
+        }
         // Ghi nhận Audit Trail
         await db.query(`
             INSERT INTO candidate_history (candidate_id, action, note, updated_at)
@@ -2342,6 +2345,8 @@ async function scanAndAutoSendReminders() {
         const twoHoursMs = 120 * 60 * 1000;
 
         for (const cand of rows) {
+            // Only the private invitation delivered via WF5 can open an AI interview.
+            if (cand.interviewer_name === "Phỏng vấn AI") continue;
             const candTimeStr = cand.interview_time;
             const candTimeMs = new Date(candTimeStr).getTime();
             if (isNaN(candTimeMs)) continue;
@@ -2748,6 +2753,53 @@ async function findCandidateRecord(candidateId) {
     return null;
 }
 
+const { createInterviewRouter } = require("./interview-routes");
+
+async function scheduleAiInterview(cid, page) {
+    const time = await getSmartStaggeredInterviewTime(cid);
+    const mock = MOCK_CANDIDATES.find(c => Number(c.id) === cid);
+    try {
+        const [result] = await db.query(
+            "UPDATE candidates SET approval_status='INTERVIEW_SCHEDULED', status='Phỏng vấn', interview_time=?, interviewer_name='Phỏng vấn AI', meeting_link=? WHERE id=?",
+            [time, page, cid]
+        );
+        if (!result.affectedRows && !mock) throw new Error("Không tìm thấy hồ sơ.");
+    } catch (error) {
+        if (!mock) throw error;
+    }
+    if (mock) {
+        Object.assign(mock, { approval_status: "INTERVIEW_SCHEDULED", status: "Phỏng vấn",
+            interview_time: time, interviewer_name: "Phỏng vấn AI", meeting_link: page });
+        saveCandidatesToFile();
+    }
+    return time;
+}
+
+async function saveInterviewResult(session, score) {
+    const { cid, summary, id, events } = session;
+    try {
+        await db.query(
+            "INSERT INTO ai_interview_sessions (session_id,candidate_id,status,technical_score,violation_count,ai_summary,completed_at) VALUES (?,?,'COMPLETED',?,?,?,NOW()) ON DUPLICATE KEY UPDATE ai_summary=VALUES(ai_summary)",
+            [id, cid, score, events.length, summary]
+        );
+    } catch (error) {
+        console.warn("[PV AI] Đã lưu báo cáo trên máy, chưa đồng bộ bảng phiên:", error.code);
+    }
+    try {
+        await db.query("UPDATE candidates SET ai_evaluation=CONCAT_WS(' | ',NULLIF(ai_evaluation,''),?) WHERE id=?", [summary, cid]);
+        await db.query("INSERT INTO candidate_history (candidate_id, action, note, updated_at) VALUES (?, 'AI_INTERVIEW_COMPLETED', ?, NOW())", [cid, summary]);
+    } catch {
+        MOCK_HISTORY.unshift({ candidate_id: cid, action: "AI_INTERVIEW_COMPLETED", note: summary, created_at: session.completed });
+        saveHistoryToFile();
+    }
+    const mock = MOCK_CANDIDATES.find(c => Number(c.id) === cid);
+    if (mock) {
+        mock.ai_evaluation = [mock.ai_evaluation, summary].filter(Boolean).join(" | ");
+        saveCandidatesToFile();
+    }
+}
+
+app.use("/api/interviews/ai", createInterviewRouter({ findCandidateRecord, schedule: scheduleAiInterview, saveResult: saveInterviewResult }));
 app.use("/api/proctoring/demo", createProctoringRouter(findCandidateRecord));
 app.use(["/api/ai-interview", "/api/proctoring/frame", "/api/proctoring/event"], requireProctoringHr);
 

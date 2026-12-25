@@ -316,6 +316,72 @@
       "id": "wf4-node-12b-rabbitmq-callback",
       "name": "Step 12B: RabbitMQ Callback Publisher (Reverse Sync)",
       "continueOnFail": true
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "id": "is_ai_interview",
+              "leftValue": "={{ $json.body?.interview_mode || '' }}",
+              "rightValue": "AI",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        -1100,
+        -190
+      ],
+      "id": "wf4-ai-AI0",
+      "name": "AI0. Phỏng vấn tự động"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://localhost:5678/webhook/send-interview-invite",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ $json.body }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -850,
+        -190
+      ],
+      "id": "wf4-ai-AI1",
+      "name": "AI1. Chuyển liên kết riêng sang luồng 5"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        -560,
+        -190
+      ],
+      "id": "wf4-ai-AI2",
+      "name": "AI2. Xác nhận phiên"
     }
   ],
   "connections": {
@@ -323,7 +389,7 @@
       "main": [
         [
           {
-            "node": "Step 2: Validate Input",
+            "node": "AI0. Phỏng vấn tự động",
             "type": "main",
             "index": 0
           }
@@ -501,6 +567,35 @@
         [
           {
             "node": "Step 2: Validate Input",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI0. Phỏng vấn tự động": {
+      "main": [
+        [
+          {
+            "node": "AI1. Chuyển liên kết riêng sang luồng 5",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Step 2: Validate Input",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI1. Chuyển liên kết riêng sang luồng 5": {
+      "main": [
+        [
+          {
+            "node": "AI2. Xác nhận phiên",
             "type": "main",
             "index": 0
           }

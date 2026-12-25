@@ -420,6 +420,105 @@
       "id": "wf5-node-15b-rabbitmq-callback",
       "name": "15B. RabbitMQ Callback Publisher (Reverse Sync)",
       "continueOnFail": true
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "id": "is_ai_interview",
+              "leftValue": "={{ $json.body?.interview_mode || '' }}",
+              "rightValue": "AI",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        -1200,
+        -190
+      ],
+      "id": "wf5-ai-AI0",
+      "name": "AI0. Phỏng vấn tự động"
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $json.candidate_email }}",
+        "subject": "Thư mời phỏng vấn AI · VKU Tech",
+        "message": "={{ '<p>Chào bạn,</p><p>Mời bạn tham gia phỏng vấn AI vào ' + String($json.interview_time).replace(/[^0-9: -]/g, '') + '. Hãy chuẩn bị camera, micro và trình duyệt Chrome. Buổi phỏng vấn có ghi hình khi bạn đồng ý.</p><p><a href=\"' + String($json.meet_link).replace(/[^a-zA-Z0-9:/.#_?=&%-]/g, '') + '\">Bắt đầu phỏng vấn AI</a></p><p>Liên kết riêng có hạn 7 ngày sau lịch hẹn. Vui lòng giữ kín liên kết này.</p>' }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        -930,
+        -190
+      ],
+      "id": "wf5-ai-AI1",
+      "name": "AI1. Gửi thư mời phỏng vấn AI",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "qz5j6p9UxXAmNUJx",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ {success: true, session_id: $('1. Webhook Trigger').first().json.body.session_id} }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        -560,
+        -190
+      ],
+      "id": "wf5-ai-AI2",
+      "name": "AI2. Xác nhận phiên"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://172.17.0.1:3000/api/interviews/ai/notification",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{ $json.body.proof }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ {session_id: $json.body.session_id} }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -1110,
+        -190
+      ],
+      "id": "wf5-ai-AI3",
+      "name": "AI3. Lấy thư mời từ backend"
     }
   ],
   "connections": {
@@ -427,7 +526,7 @@
       "main": [
         [
           {
-            "node": "2. Validate Input",
+            "node": "AI0. Phỏng vấn tự động",
             "type": "main",
             "index": 0
           }
@@ -612,6 +711,46 @@
         [
           {
             "node": "6. Parse Invite Content",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI0. Phỏng vấn tự động": {
+      "main": [
+        [
+          {
+            "node": "AI3. Lấy thư mời từ backend",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "2. Validate Input",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI3. Lấy thư mời từ backend": {
+      "main": [
+        [
+          {
+            "node": "AI1. Gửi thư mời phỏng vấn AI",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI1. Gửi thư mời phỏng vấn AI": {
+      "main": [
+        [
+          {
+            "node": "AI2. Xác nhận phiên",
             "type": "main",
             "index": 0
           }
